@@ -101,10 +101,19 @@ aside.stack{display:flex;gap:14px}.stack,.grid{gap:14px}.chart{margin-top:15px}
 .entry{grid-template-columns:1fr 1fr;gap:8px}.entry .line{justify-content:flex-end}.filters{flex-wrap:wrap}.filters select{width:48%}
 .footer{justify-content:center}.tag{font-size:12px}
 }
+
+.bar{gap:22px}
+#accountBtn{font-weight:600;color:var(--green);white-space:nowrap}
+#account p,#switchMode{margin-top:16px;overflow-wrap:anywhere}
+#profile button{margin-top:12px}
+#feedback{color:var(--green)}
+button:disabled{opacity:.55;cursor:wait}
+@media(max-width:820px){.bar{gap:8px}.bar .primary{padding:9px 10px}nav{gap:9px}}
+@media(max-width:740px){.bar{height:auto;flex-wrap:wrap;padding-top:10px}nav{order:3;width:100%;justify-content:space-around;height:46px}#accountBtn{font-size:14px}}
 </style>
 <header><div class="wrap bar">
 <div class="logo line"><svg viewBox="0 0 40 40"><path fill="#118368" d="M2 9Q12 8 19 15V36Q12 30 2 30Z"/><path fill="#32b38e" d="M22 15Q29 8 38 9V30Q29 30 22 36Z"/><path fill="#80cf93" d="M20 12Q12 8 14 1Q23 2 20 12"/><path fill="#118368" d="M22 10Q22 2 32 2Q31 9 22 10"/></svg>拾词</div>
-<nav></nav><button class="primary" id="add">＋ 录入单词</button>
+<nav></nav><button class="primary" id="add">＋ 录入单词</button><button id="accountBtn">登录 / 注册</button>
 </div></header>
 <main class="wrap"></main>
 <dialog><form><div class="row"><h2>录入单词</h2><button type="button" onclick="modal.close()" aria-label="关闭">✕</button></div>
@@ -113,6 +122,22 @@ aside.stack{display:flex;gap:14px}.stack,.grid{gap:14px}.chart{margin-top:15px}
 <small>每行一个单词或短语，英文和中文之间用空格分隔。重复的单词会自动跳过。</small>
 <p id="notice" class="muted"></p><p class="error" role="alert"></p>
 <button class="primary">保存到单词本</button></form></dialog>
+<dialog id="account">
+<div class="row"><h2 id="title">登录拾词</h2><button onclick="accountBox.close()" aria-label="关闭">✕</button></div>
+<form id="credentials">
+<p class="muted">用同一账号在手机和电脑上同步单词与复习进度。用户名不区分大小写，请妥善保存密码，暂不支持找回。</p>
+<label for="email">用户名</label><input type="text" pattern="[A-Za-z0-9_]{4,24}" placeholder="4–24 位字母、数字或下划线" autocapitalize="none" id="email" autocomplete="username" required>
+<label for="password">密码</label><input type="password" id="password" minlength="8" required placeholder="至少 8 个字符" autocomplete="current-password">
+<button class="primary" id="submitAuth">登录</button>
+<button type="button" class="link" id="switchMode">没有账号？注册</button>
+</form>
+<section id="profile" hidden>
+<p id="mail"></p><p id="state" class="muted"></p>
+<button class="link" onclick="sync()">立即同步</button>
+<div id="importArea"><p class="muted" id="localInfo"></p><button id="merge" class="primary">导入本机单词</button></div>
+<p><button id="logout" class="error">退出登录</button></p>
+</section><p id="feedback" role="status"></p>
+</dialog>
 <div id="toast" role="status"></div>
 <script>
 const paths={
@@ -153,7 +178,159 @@ function sample(){
 let list=['resilient|adj. 有韧性的，能迅速恢复的|rɪˈzɪliənt','perspective|n. 观点，视角|pərˈspektɪv','abundant|adj. 丰富的|əˈbʌndənt','maintain|v. 维持，保养|meɪnˈteɪn','acquire|v. 获得','reluctant|adj. 不情愿的','contribute|v. 贡献，促成','significant|adj. 重要的，显著的','adapt|v. 适应','approach|n. 方法','evidence|n. 证据','benefit|n. 益处','essential|adj. 必不可少的','impact|n. 影响','reflect|v. 反映，反思','diverse|adj. 多样的','potential|n. 潜力','specific|adj. 具体的','emerge|v. 出现','expand|v. 扩大','decline|v. 下降','insight|n. 洞察力','obstacle|n. 障碍','efficient|adj. 高效的','sustain|v. 维持','reliable|adj. 可靠的','precise|adj. 精确的','assess|v. 评估']
 return {demo:true,list:list.map((a,i)=>{let [w,m,p]=a.split('|'),n=[1,1,1,1,1,2,2,2,3,3,3,3,4,4,5,5,5,6,7,7][i-8]||0;return {w,m,p,source:'高三英语模拟卷（一）',due:day(n),level:n?1:0,done:i>=8&&i<12?day():''}})}}
 let db=JSON.parse(localStorage.getItem(key)||'null')||sample(),page=0,show=false,last=null,timer,today=day()
-function save(){localStorage.setItem(key,JSON.stringify(db))}
+const projectUrl='https://fwgjjrqxggasoytrcbxd.supabase.co', publicKey='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZ3Z2pqcnF4Z2dhc295dHJjYnhkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwMjExMTksImV4cCI6MjExMzU5NzExOX0.2ZbA5fETwHmJYXjR1ptxJW89l6zJFiB0qW3wQBVIEnc'
+const accountBox=$('#account'),accountBtn=$('#accountBtn'),authForm=$('#credentials')
+let client,user=null,register=false,revision=0,base=[],pending={},busy=false,ready=false,epoch=0,changes=0
+function guest(){return JSON.parse(localStorage.getItem(key)||'null')||sample()}
+function statusText(s){
+    $('#state').textContent=s
+    if($('#syncStatus'))$('#syncStatus').textContent=s
+}
+function feedback(s){$('#feedback').textContent=s}
+function profile(){
+    authForm.hidden=!!user
+    $('#profile').hidden=!user
+    $('#title').textContent=user?'我的账号':register?'注册拾词':'登录拾词'
+    $('#submitAuth').textContent=register?'注册':'登录'
+    $('#password').autocomplete=register?'new-password':'current-password'
+    $('#switchMode').textContent=register?'已有账号？登录':'没有账号？注册'
+    $('#mail').textContent=user?.email?.split('@')[0]||''
+    let local=guest()
+    $('#importArea').hidden=!user||local.demo||!local.list.length
+    $('#localInfo').textContent='此浏览器中有 '+local.list.length+' 个访客单词。导入会复制到当前账号，重复词保留云端进度。'
+    $('#merge').disabled=!ready
+}
+accountBtn.onclick=()=>{
+    feedback(client?'':'账号服务暂时不可用，请检查网络或稍后刷新。')
+    profile();accountBox.showModal()
+}
+accountBox.addEventListener('close',()=>authForm.reset())
+$('#switchMode').onclick=()=>{register=!register;feedback('');profile()}
+authForm.onsubmit=async e=>{
+    e.preventDefault()
+    if(!client)return feedback('账号服务暂时不可用，请稍后刷新。')
+    let name=$('#email').value.trim().toLowerCase(),email=name+'@accounts.shici.invalid',password=$('#password').value
+    $('#submitAuth').disabled=$('#switchMode').disabled=true
+    feedback('正在连接…')
+    try{
+        if(new TextEncoder().encode(password).length>72)return feedback('密码过长，请使用不超过 72 字节的密码。')
+        if(register){
+            const res=await fetch(projectUrl+'/functions/v1/shici-register',{
+                method:'POST',headers:{'Content-Type':'application/json',apikey:publicKey,Authorization:'Bearer '+publicKey},
+                body:JSON.stringify({name,password})
+            })
+            if(res.status===409)return feedback('用户名已被注册，请换一个或直接登录。')
+            if(res.status===429)return feedback('注册次数过多，请稍后再试。')
+            if(!res.ok)return feedback('注册失败，请稍后重试。')
+            register=false;profile()
+        }
+        const {data,error}=await client.auth.signInWithPassword({email,password})
+        if(error)throw error
+        authForm.reset()
+        activate(data.session.user);feedback('登录成功')
+    }catch(err){
+        feedback(err.status===429?'请求过于频繁，请稍后重试。':'无法登录，请检查用户名、密码和网络。')
+    }finally{$('#submitAuth').disabled=$('#switchMode').disabled=false}
+}
+$('#logout').onclick=async()=>{
+    if(Object.keys(pending).length)return feedback('还有改动未同步，请联网同步后再退出。')
+    const {error}=await client.auth.signOut({scope:'local'})
+    if(error)return feedback('退出失败，请检查网络。')
+    activate(null);accountBox.close()
+}
+function activate(next){
+    if((next?.id||null)===(user?.id||null))return
+    epoch++;changes++;busy=false;ready=false;last=null;user=next
+    modal.close();$('form').reset();register=false
+    pending=user?JSON.parse(localStorage.getItem('shici-dirty-'+user.id)||'{}'):{}
+    base=[];revision=0;db=user?{list:[]}:guest()
+    accountBtn.textContent=user?'我的账号':'登录 / 注册'
+    profile();go(0)
+    if(user){statusText('正在读取云端词库…');sync()}
+}
+function cachePending(){
+    const k='shici-dirty-'+user.id
+    if(Object.keys(pending).length)localStorage.setItem(k,JSON.stringify(pending))
+    else localStorage.removeItem(k)
+}
+function save(){
+    if(!user){localStorage.setItem(key,JSON.stringify(db));return}
+    const prev=new Map(base.map(x=>[x.id,x]))
+    db.list.forEach((x,i)=>{
+        if(!x.id)x.id=crypto.randomUUID()
+        if(!x.order)x.order=Date.now()+i/10000
+        if(JSON.stringify(prev.get(x.id))!==JSON.stringify(x))pending[x.id]={...x}
+    })
+    base=structuredClone(db.list);changes++;cachePending();statusText('同步中…');sync()
+}
+function mergeWords(remote,edits){
+    const map=new Map(remote.map(x=>[x.id,x]))
+    for(const x of Object.values(edits)){
+        const same=remote.find(y=>y.id!==x.id&&y.w.toLowerCase()===x.w.toLowerCase())
+        if(same&&!map.has(x.id))continue
+        map.set(x.id,x)
+    }
+    return [...map.values()].sort((a,b)=>a.order-b.order)
+}
+async function sync(){
+    if(!user||busy||modal.open)return
+    busy=true
+    const run=epoch,uid=user.id
+    let retry=false
+    try{
+        const table=()=>client.from('shici_decks')
+        for(let attempt=0;attempt<4;attempt++){
+            const stamp=changes,dirty=Object.keys(pending).length>0
+            const {data,error}=await table().select(ready&&!dirty?'revision':'revision,words').eq('user_id',uid).maybeSingle()
+            if(run!==epoch)return
+            if(error)throw error
+            if(stamp!==changes){retry=true;return}
+            const rev=data?.revision||0
+            if(!dirty&&ready&&rev===revision){statusText('已同步');return}
+            if(modal.open)return
+            if(data&&!data.words){ready=false;continue}
+            let list=mergeWords(data?.words||[],pending)
+            if(dirty){
+                const payload={revision:rev+1,words:list}
+                const result=await (rev?table().update(payload).eq('user_id',uid).eq('revision',rev):table().insert({...payload,user_id:uid})).select('revision').maybeSingle()
+                if(run!==epoch)return
+                if(result.error?.code==='23505')continue
+                if(result.error)throw result.error
+                if(!result.data)continue
+                if(stamp!==changes||modal.open){retry=true;return}
+                pending={};cachePending()
+            }
+            revision=rev+(dirty?1:0)
+            const changed=!ready||db.list.length!==list.length||list.some((x,i)=>{const y=db.list[i];return Object.keys({...x,...y}).some(k=>x[k]!==y[k])})
+            ready=true;base=structuredClone(list)
+            if(changed){db={list};last=null;go(page)}
+            profile();statusText('已同步')
+            return
+        }
+        throw Error()
+    }catch{
+        if(run===epoch)statusText(ready?'同步未完成，稍后自动重试':'读取失败，请检查网络并重试')
+    }finally{
+        if(run===epoch){busy=false;if(retry)setTimeout(sync,100)}
+    }
+}
+$('#merge').onclick=()=>{
+    if(!ready||!user)return
+    let local=guest();if(local.demo)return
+    let seen=new Set(db.list.map(x=>x.w.toLowerCase()))
+    let add=local.list.filter(x=>!seen.has(x.w.toLowerCase()))
+    if(!add.length)return feedback('本机单词均已存在。')
+    db.list.push(...add);last=null;save();go(0);feedback('已加入 '+add.length+' 个单词，请等待同步完成。')
+}
+modal.addEventListener('close',()=>{if(user)sync()})
+window.addEventListener('online',()=>sync())
+window.addEventListener('focus',()=>sync())
+setInterval(()=>{if(!document.hidden)sync()},15000)
+function connect(){
+    client=supabase.createClient(projectUrl,publicKey,{auth:{storageKey:'shici-auth-v1'}})
+    client.auth.onAuthStateChange((event,session)=>setTimeout(()=>activate(session?.user||null),0))
+}
+
 function toast(msg){$('#toast').textContent=msg;clearTimeout(timer);timer=setTimeout(()=>$('#toast').textContent='',2600)}
 function due(){return db.list.filter(x=>!x.cut&&x.due<=day())}
 function go(i){page=i;show=false;render()}
@@ -165,18 +342,23 @@ let names=['今日复习','单词本','复习计划']
 $('nav').innerHTML=names.map((n,i)=>'<button class="'+(page===i?'active':'')+'" onclick="go('+i+')">'+icon(['cards','book','calendar'][i])+n+'</button>').join('')
 $('#add').innerHTML=icon('plus')+'录入单词'
 main.innerHTML='<div class="row heading"><h1>'+names[page]+'</h1><span class="line muted">'+icon('calendar')+new Date().toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'long'})+'</span></div>'
+$('#add').disabled=!!user&&!ready
+if(user&&!ready){
+    main.insertAdjacentHTML('beforeend','<div class="panel empty"><p id="syncStatus">正在读取云端词库…</p><button class="link" onclick="sync()">重新同步</button></div>')
+    return
+}
 if(page===0)review()
 if(page===1)library()
 if(page===2)main.insertAdjacentHTML('beforeend',`<section class="panel plan"><h2>未来 7 天待复习</h2>${chart()}<p>按当前到期日统计，复习后会自动更新。错过的单词会保留在今日任务中。</p><h2>艾宾浩斯间隔复习</h2><p>新词录入当天开始复习。每次选「熟」，下次复习依次安排在 1、2、4、7、15、30 天后，之后保持每 30 天一次。</p><p>选「不熟」会重置间隔，放回本轮末尾。只剩一个词时会立即再练一次。</p><p>选「斩」会停止安排复习。可在单词本恢复，恢复后当天重新开始。</p></section>`)
-main.insertAdjacentHTML('beforeend','<div class="row footer muted"><span>'+(db.demo?'当前为示例词库，首次录入后自动替换':'数据保存在当前浏览器中')+'</span>'+(page===0&&last?'<button onclick="undo()">'+icon('undo')+'撤销上一步</button>':'')+'</div>')
+main.insertAdjacentHTML('beforeend','<div class="row footer muted"><span>'+(user?'<span id="syncStatus">'+esc($('#state').textContent)+'</span>':db.demo?'当前为示例词库，首次录入后自动替换':'数据保存在当前浏览器中')+'</span>'+(page===0&&last?'<button onclick="undo()">'+icon('undo')+'撤销上一步</button>':'')+'</div>')
 }
 function review(){
 let q=due(),x=q[0],done=db.list.filter(a=>a.done===day()).length,total=done+q.length,pct=total?Math.round(done/total*100):0
 main.insertAdjacentHTML('beforeend',`<div class="grid"><section class="stack"><div class="card panel">${art}
 ${x?`<div class="row"><span class="tag">${icon('paper')}${esc(x.source)}</span><button class="star ${x.star?'saved':''}" aria-label="收藏" aria-pressed="${!!x.star}" onclick="star(${db.list.indexOf(x)})">${icon('star')}</button></div>
-<div class="face"><div class="word" lang="en">${esc(x.w)}</div><div class="center sound">${x.p?'/'+x.p+'/':''}<button aria-label="播放发音" onclick="speak()">${icon('audio')}</button></div>
+<div class="face"><div class="word" lang="en">${esc(x.w)}</div><div class="center sound">${x.p?'/'+esc(x.p)+'/':''}<button aria-label="播放发音" onclick="speak()">${icon('audio')}</button></div>
 ${show?'<div class="meaning">'+esc(x.m)+'</div>':'<button class="reveal" onclick="flip()">'+icon('eye')+'查看释义</button>'}</div>`:
-'<div class="face"><h1>今日复习已完成</h1><br><button class="primary" onclick="openAdd()">继续录入单词</button></div>'}</div>
+'<div class="face"><h1>'+(total||db.list.length?'今日复习已完成':'还没有单词')+'</h1><br><button class="primary" onclick="openAdd()">继续录入单词</button></div>'}</div>
 ${x?`<div class="actions">${['again','good','cut'].map((k,i)=>'<button class="'+k+'" onclick="rate('+i+')" title="'+['本轮再练',intervals[x.level]+' 天后复习','停止复习'][i]+'">'+icon(k)+['不熟','熟','斩'][i]+'<kbd>'+(i+1)+'</kbd></button>').join('')}</div>`:''}</section>
 <aside class="stack"><section class="panel"><div class="row"><h2>今日进度</h2><span class="tag">${pct}%</span></div>
 <div class="ring" style="background:conic-gradient(#1ba37e ${pct}%,#e8f3ee 0)"><div class="inside"><div class="big">${q.length}</div><small>剩余单词</small></div></div>
@@ -196,6 +378,7 @@ last={pos,x:{...x},date:day()}
 db.list.splice(pos,1)
 if(i===0){x.level=0;x.due=day();x.done='';toast('不熟 · 本轮再练')}
 else{x.done=day();if(i===1){let n=intervals[x.level];x.due=day(n);x.level=Math.min(5,x.level+1);toast('熟 · '+n+' 天后复习')}else{x.cut=true;toast('已斩 · 停止复习')}}
+if(user)x.order=Math.max(Date.now(),(db.list.at(-1)?.order||0)+1)
 db.list.push(x);save();go(0)
 }
 function undo(){if(!last||last.date!==day())return;let x=db.list.pop();db.list.splice(last.pos,0,{...last.x,star:x.star});last=null;save();go(0)}
@@ -209,7 +392,7 @@ function rows(){
 let query=$('#search').value.trim().toLowerCase(),src=$('#src').value,state=$('#status').selectedIndex
 $('#rows').innerHTML=db.list.map((x,i)=>{
 if((src&&x.source!==src)||![true,!x.cut,x.star,x.cut][state]||!(x.w+'\t'+x.m).toLowerCase().includes(query))return ''
-return `<div class="entry"><div><b>${esc(x.w)}</b><small>${esc(x.source)}</small></div><div>${esc(x.m)}</div><small>${x.cut?'已斩':x.due<=day()?'今日待复习':x.due+' 复习'}</small><div class="line"><button class="star ${x.star?'saved':''}" aria-label="收藏" onclick="star(${i})">${icon('star')}</button><button class="link" onclick="edit(${i})">编辑</button>${x.cut?'<button class="link" onclick="restore('+i+')">恢复</button>':''}</div></div>`
+return `<div class="entry"><div><b>${esc(x.w)}</b><small>${esc(x.source)}</small></div><div>${esc(x.m)}</div><small>${x.cut?'已斩':x.due<=day()?'今日待复习':esc(x.due)+' 复习'}</small><div class="line"><button class="star ${x.star?'saved':''}" aria-label="收藏" onclick="star(${i})">${icon('star')}</button><button class="link" onclick="edit(${i})">编辑</button>${x.cut?'<button class="link" onclick="restore('+i+')">恢复</button>':''}</div></div>`
 }).join('')||'<div class="empty">没有匹配的单词</div>'
 }
 let editing=-1
@@ -243,12 +426,20 @@ db.list=list;if(editing<0)db.demo=false
 last=null;save();modal.close();go(editing<0?0:1);toast(editing>=0?'已保存':'已录入 '+added+' 个单词'+(lines.length>added?'，跳过重复 '+(lines.length-added)+' 个':''))
 }
 document.addEventListener('keydown',e=>{
-if(page||modal.open||e.repeat||e.ctrlKey||e.metaKey||e.altKey||!due().length)return
+if(page||accountBox.open||modal.open||e.repeat||e.ctrlKey||e.metaKey||e.altKey||!due().length)return
 if(['1','2','3'].includes(e.key))rate(+e.key-1)
 if(e.code==='Space'&&e.target===document.body){e.preventDefault();flip()}
 })
 function refresh(){if(today!==day()){today=day();last=null;go(page)}}
 setInterval(refresh,30000);window.addEventListener('focus',refresh)
 render()
+if(projectUrl.startsWith('https://')){
+    const sdk=document.createElement('script')
+    sdk.src='./supabase.js'
+    sdk.integrity='sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p'
+    sdk.crossOrigin='anonymous'
+    sdk.onload=connect
+    document.head.append(sdk)
+}
 </script>
 </html>
