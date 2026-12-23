@@ -112,8 +112,8 @@ button:disabled{opacity:.55;cursor:wait}
 #preview:empty{display:none}
 .result{display:grid;grid-template-columns:1fr 1.1fr;gap:6px;align-items:center;padding:9px 1px;border-top:1px solid var(--line);overflow-wrap:anywhere}
 .result input{padding:7px 9px;min-width:0;font-size:14px}
-.result input:last-child{grid-column:1/-1}
-.result input:last-child:placeholder-shown{border-color:#d79961}
+.result input[aria-label="中文释义"]{grid-column:1/-1}
+.result input[aria-label="中文释义"]:placeholder-shown{border-color:#d79961}
 #photoTools{margin-top:15px}
 #photoTools .row button{flex:1;color:#13765f;background:#edf8f3;border:1px solid #cce9de;padding:11px 2px;font-weight:600}
 #photoTools small{display:block;margin-top:6px;font-size:12px}
@@ -279,6 +279,23 @@ body.focus[data-scene=christmas]:before{background-position:8% center}
     #saveWord{margin-top:12px}
 }
 .result strong small,#candidates small{font-weight:400;color:#62756d;font-size:13px}
+.exampleToggle{display:flex;margin:14px auto 0;padding:6px 12px;color:var(--accent);font-size:14px}
+.exampleToggle svg{width:17px;height:17px}
+.example{margin:10px auto 0;text-align:left;background:#100d103d;border:1px solid #fff2d42b;border-radius:14px;padding:15px 18px;max-width:510px}
+.example p[lang=en]{color:#fffaf0;font:20px/1.6 Georgia,serif;white-space:pre-wrap}
+.example mark,.excerpt mark{background:var(--accent);border-radius:4px;padding:0 3px;color:#271c12;font-weight:bold}
+.example .line{margin-top:10px;flex-wrap:wrap;gap:5px 10px}
+.example .translate{color:var(--accent);font-size:14px;padding:4px 0}
+.grid .example small{font-size:12px;color:#e6dbcb}
+.chinese{color:#fcf2e0;font-size:16px;line-height:1.7;border-top:1px solid #fff3dc33;margin-top:10px;padding-top:10px}
+.card:has(.example) .ornament{display:none}
+.grid .card:has(.example) .face{padding:10px 0}
+.card:has(.example) .word{font-size:clamp(36px,5vw,60px)}
+.card:has(.example) .sound{margin:8px 0 14px}
+.excerpt{grid-column:1/-1;color:#4e615d;font-size:14px;line-height:1.6}
+.excerpt summary{cursor:pointer;color:#14765c}
+.excerpt mark{background:#f7df9a}
+@media(max-width:520px){.example{padding:12px}.example p[lang=en]{font-size:18px}.grid .example small{font-size:11px}.exampleToggle{margin:7px auto 0}}
 </style>
 <header><div class="wrap bar">
 <div class="logo line"><svg viewBox="0 0 40 40"><path fill="#118368" d="M2 9Q12 8 19 15V36Q12 30 2 30Z"/><path fill="#32b38e" d="M22 15Q29 8 38 9V30Q29 30 22 36Z"/><path fill="#80cf93" d="M20 12Q12 8 14 1Q23 2 20 12"/><path fill="#118368" d="M22 10Q22 2 32 2Q31 9 22 10"/></svg>拾词</div>
@@ -294,7 +311,7 @@ body.focus[data-scene=christmas]:before{background-position:8% center}
 </div>
 <input hidden type="file" id="camera" accept="image/*" capture="environment">
 <input hidden type="file" id="photo" accept="image/*">
-<small>请正对试卷拍摄，保持文字清晰。照片仅在本机识别。</small>
+<small>请正对试卷拍摄，保持文字清晰。照片在本机识别，勾选的单词会附上试卷原句。</small>
 </div>
 <label for="words">英文单词或短语</label><textarea id="words" rows="4" placeholder="achieve&#10;take part in&#10;curious" required></textarea>
 <small>每行一个，自动查中文释义和音标。也可在英文后加空格填写释义。</small>
@@ -422,7 +439,7 @@ $('#logout').onclick=async()=>{
 }
 function activate(next){
     if((next?.id||null)===(user?.id||null))return
-    stopAudio();focused=false;document.body.classList.remove('focus');epoch++;changes++;busy=false;ready=false;last=null;user=next
+    translations.clear();stopAudio();focused=false;document.body.classList.remove('focus');epoch++;changes++;busy=false;ready=false;last=null;user=next
     modal.close();$('form').reset();register=false
     pending=user?JSON.parse(localStorage.getItem('shici-dirty-'+user.id)||'{}'):{}
     base=[];revision=0;db=user?{list:[]}:guest()
@@ -450,7 +467,10 @@ function mergeWords(remote,edits){
     for(const x of Object.values(edits)){
         const same=remote.find(y=>y.id!==x.id&&y.w.toLowerCase()===x.w.toLowerCase())
         if(same&&!map.has(x.id))continue
-        map.set(x.id,x)
+        const current=map.get(x.id)
+        if(current?.translation&&current.sentence===x.sentence&&!x.translation){
+            map.set(x.id,{...x,translation:current.translation})
+        }else map.set(x.id,x)
     }
     return [...map.values()].sort((a,b)=>a.order-b.order)
 }
@@ -618,7 +638,7 @@ $('#mute').onclick=stopAudio
 soundStatus('声音已关闭')
 window.addEventListener('pagehide',stopAudio)
 
-function go(i){if(i!==0&&focused){focused=false;document.body.classList.remove("focus")}page=i;show=false;render()}
+function go(i){exampleOpen=false;translationOpen=false;if(i!==0&&focused){focused=false;document.body.classList.remove("focus")}page=i;show=false;render()}
 function chart(){
 let nums=Array.from({length:7},(_,i)=>db.list.filter(x=>!x.cut&&x.due===day(i+1)).length)
 return '<div class="chart">'+nums.map((n,i)=>'<div>'+n+'<i style="height:'+Math.max(3,80*n/Math.max(1,...nums))+'px"></i><small>'+day(i+1).slice(5).replace('-','/')+'</small></div>').join('')+'</div>'}
@@ -637,12 +657,83 @@ if(page===1)library()
 if(page===2)main.insertAdjacentHTML('beforeend',`<section class="panel plan"><h2>未来 7 天待复习</h2>${chart()}<p>按当前到期日统计，复习后会自动更新。错过的单词会保留在今日任务中。</p><h2>艾宾浩斯间隔复习</h2><p>新词录入当天开始复习。每次选「熟」，下次复习依次安排在 1、2、4、7、15、30 天后，之后保持每 30 天一次。</p><p>选「不熟」会重置间隔，放回本轮末尾。只剩一个词时会立即再练一次。</p><p>选「斩」会停止安排复习。可在单词本恢复，恢复后当天重新开始。</p></section>`)
 main.insertAdjacentHTML('beforeend','<div class="row footer muted"><span>'+(user?'<span id="syncStatus">'+esc($('#state').textContent)+'</span>':db.demo?'当前为示例词库，首次录入后自动替换':'数据保存在当前浏览器中')+'</span>'+(page===0&&last?'<button onclick="undo()">'+icon('undo')+'撤销上一步</button>':'')+'</div>')
 }
+let exampleOpen=false,translationOpen=false
+const translations=new Map()
+function exampleCard(x){
+    if(typeof x.sentence!=='string'||!x.sentence||typeof x.originalForm!=='string')return ''
+    const toggle='<button class="exampleToggle" aria-expanded="'+exampleOpen+'" onclick="toggleExample()">'+icon('book')+(exampleOpen?'收起原句':'查看原句')+'</button>'
+    if(!exampleOpen)return toggle
+    const busy=translations.has(x.sentence)
+    const chinese=x.translation&&translationOpen
+    return toggle+'<section class="example"><p lang="en">'+highlighted(x.sentence,x.originalForm)+'</p>'+
+        (chinese?'<p class="chinese">'+esc(x.translation)+'</p>':'')+
+        '<div class="line"><button class="translate" onclick="translateExample()" '+(busy?'disabled':'')+'>'+
+        (busy?'翻译中…':chinese?'隐藏译文':'查看中文翻译')+'</button>'+
+        (!x.translation?'<small>点击后将本句发送至 MyMemory 翻译</small>':'')+'</div></section>'
+}
+function toggleExample(){
+    exampleOpen=!exampleOpen
+    if(!exampleOpen)translationOpen=false
+    render()
+}
+async function translateText(sentence){
+    const chunks=[]
+    const encoder=new TextEncoder()
+    let chunk=''
+    for(const word of sentence.split(/\s+/)){
+        if(encoder.encode(chunk+' '+word).length>480){
+            if(!chunk)throw Error()
+            chunks.push(chunk)
+            chunk=''
+        }
+        chunk+=(chunk?' ':'')+word
+    }
+    if(chunk)chunks.push(chunk)
+    let zh=''
+    for(const q of chunks){
+        const query=new URLSearchParams({q,langpair:'en|zh-CN'})
+        const response=await fetch('https://api.mymemory.translated.net/get?'+query,{
+            referrerPolicy:'no-referrer',credentials:'omit',signal:AbortSignal.timeout?.(15000)
+        })
+        if(!response.ok)throw Error()
+        const result=await response.json()
+        const part=result.responseData?.translatedText
+        if(Number(result.responseStatus)!==200||result.quotaFinished||typeof part!=='string'||!/[\u3400-\u9fff]/.test(part))throw Error()
+        zh+=part.trim()
+    }
+    return zh
+}
+async function translateExample(){
+    const x=due()[0]
+    if(!x?.sentence||translations.has(x.sentence))return
+    if(x.translation){translationOpen=!translationOpen;render();return}
+    const run=epoch,sentence=x.sentence
+    const task=translateText(sentence)
+    translations.set(sentence,task)
+    render()
+    try{
+        const zh=await task
+        if(run!==epoch)return
+        for(const word of db.list){
+            if(word.sentence===sentence)word.translation=zh
+        }
+        if(last?.x.sentence===sentence)last.x.translation=zh
+        save()
+        if(due()[0]?.sentence===sentence&&exampleOpen)translationOpen=true
+    }catch{
+        if(run===epoch&&due()[0]?.sentence===sentence)toast('暂时无法翻译，请稍后再试')
+    }finally{
+        if(translations.get(sentence)===task)translations.delete(sentence)
+        if(run===epoch&&!page&&exampleOpen&&due()[0]?.sentence===sentence)render()
+    }
+}
+
 function review(){
 let q=due(),x=q[0],done=db.list.filter(a=>a.done===day()).length,total=done+q.length,pct=total?Math.round(done/total*100):0
 main.insertAdjacentHTML('beforeend',`<div class="grid"><section class="stack"><div class="card panel">
 ${x?`<div class="row"><span class="tag">${icon('paper')}${esc(x.source)}</span><button class="star ${x.star?'saved':''}" aria-label="收藏" aria-pressed="${!!x.star}" onclick="star(${db.list.indexOf(x)})">${icon('star')}</button></div>
 <div class="face"><div class="ornament" aria-hidden="true"><span>✦</span><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path transform="rotate(0 16 16)" d="M16 2V16M12 5l4 4 4-4M13 12l3-2 3 2"/><path transform="rotate(60 16 16)" d="M16 2V16M12 5l4 4 4-4M13 12l3-2 3 2"/><path transform="rotate(120 16 16)" d="M16 2V16M12 5l4 4 4-4M13 12l3-2 3 2"/><path transform="rotate(180 16 16)" d="M16 2V16M12 5l4 4 4-4M13 12l3-2 3 2"/><path transform="rotate(240 16 16)" d="M16 2V16M12 5l4 4 4-4M13 12l3-2 3 2"/><path transform="rotate(300 16 16)" d="M16 2V16M12 5l4 4 4-4M13 12l3-2 3 2"/></svg></div><div class="word" lang="en">${esc(x.w)}</div><div class="center sound">${x.p?'/'+esc(x.p)+'/':''}<button aria-label="播放发音" onclick="speak()">${icon('audio')}</button></div>
-${show?'<div class="meaning">'+esc(x.m)+'</div>':'<button class="reveal" onclick="flip()">'+icon('eye')+'查看释义</button>'}</div>`:
+${show?'<div class="meaning">'+esc(x.m)+'</div>':'<button class="reveal" onclick="flip()">'+icon('eye')+'查看释义</button>'}${exampleCard(x)}</div>`:
 '<div class="face"><h1>'+(total||db.list.length?'今日复习已完成':'还没有单词')+'</h1><br><button class="primary" onclick="openAdd()">继续录入单词</button></div>'}</div>
 ${x?`<div class="actions">${['again','good','cut'].map((k,i)=>'<button class="'+k+'" onclick="rate('+i+')" title="'+['本轮再练',intervals[x.level]+' 天后复习','停止复习'][i]+'">'+icon(k)+['不熟','熟','斩'][i]+'<kbd>'+(i+1)+'</kbd></button>').join('')}</div>`:''}</section>
 <aside class="stack"><section class="panel"><div class="row"><h2>今日进度</h2><span class="tag">${pct}%</span></div>
@@ -715,6 +806,59 @@ function knownWords(list,forms){
 function formLabel(original,w){
     return (wordKey(original)===wordKey(w)?'':'<small>'+esc(original)+' → </small>')+esc(w)
 }
+// 先按原文分句，再按原形归组。原句不参与小写转换。
+const selectedSentences=new Map()
+let scanExamples=new Map()
+const englishWord=/\b[A-Za-z]+(?:['’‘-][A-Za-z]+)*\b/g
+function splitPaper(text){
+    const lines=text.replace(/\r\n?/g,'\n').replace(/([a-z])-\s*\n\s*([a-z])/gi,'$1$2')
+        .split('\n').map(line=>line.trim().replace(/\s+/g,' '))
+    let paragraph='',sentences=[]
+    function flush(){
+        if(!paragraph)return
+        const protectedText=paragraph.replace(/\b(Mr|Mrs|Dr|Ms|Prof|St|e\.g|i\.e)\.(?=\s)/gi,'$1\uE000')
+        const parts=typeof Intl.Segmenter==='function'
+            ?Array.from(new Intl.Segmenter('en',{granularity:'sentence'}).segment(protectedText),s=>s.segment)
+            :protectedText.split(/(?<=[.!?])\s+(?=[A-Z"“])/)
+        for(const part of parts)sentences.push(part.replaceAll('\uE000','.').trim())
+        paragraph=''
+    }
+    for(const line of lines){
+        if(!line){flush();continue}
+        if(paragraph&&(/^[A-D0-9]+[.)]\s/.test(line)||(/^[A-Z]/.test(line)&&/^(?:[A-Z][\w'-]*\s*){1,8}$/.test(paragraph))))flush()
+        paragraph+=(paragraph?' ':'')+line
+        if(/[.!?]["'”’)]?$/.test(line)&&!/(?:Mr|Mrs|Ms|Dr|Prof|St)\.$/i.test(line))flush()
+    }
+    flush()
+    return sentences
+}
+function collectExamples(text,forms){
+    const found=new Map()
+    for(const sentence of splitPaper(text)){
+        const tokens=sentence.match(englishWord)||[]
+        const complete=tokens.length>2&&/[.!?]["'”’)]?$/.test(sentence)
+        for(const token of tokens){
+            if(token.length<2||token.length>50)continue
+            const original=wordKey(token.replaceAll('‘',"'"))
+            const w=wordKey(original,forms)
+            const score=(complete?4:0)+(tokens.length>1?2:0)+(original!==w?1:0)
+            const previous=found.get(w)
+            if(previous&&previous.score>=score)continue
+            found.set(w,{original,score,sentence:tokens.length>1?sentence:''})
+        }
+    }
+    return found
+}
+function highlighted(sentence,original){
+    let html='',start=0
+    for(const match of sentence.matchAll(englishWord)){
+        if(wordKey(match[0].replaceAll('‘',"'"))!==wordKey(original))continue
+        html+=esc(sentence.slice(start,match.index))+'<mark>'+esc(match[0])+'</mark>'
+        start=match.index+match[0].length
+    }
+    return html+esc(sentence.slice(start))
+}
+
 const scan=$('#scan'),sheet=$('#sheet'),candidates=$('#candidates'),useScan=$('#useScan')
 const scanStatus=$('#scanStatus'),scanHint=$('#scanHint'),progressBar=$('#scanProgress')
 let currentJob=null
@@ -726,12 +870,13 @@ function stopScan(){
         currentJob=null
     }
     sheet.width=sheet.height=1
+    scanExamples.clear()
     candidates.replaceChildren()
     scan.close()
 }
 $('#backScan').onclick=$('#exitScan').onclick=stopScan
 scan.oncancel=e=>{e.preventDefault();stopScan()}
-modal.addEventListener('close',stopScan)
+modal.addEventListener('close',()=>{stopScan();selectedSentences.clear()})
 function updateSelection(){
     const count=candidates.querySelectorAll(':checked').length
     useScan.disabled=!count
@@ -747,6 +892,10 @@ candidates.onchange=updateSelection
 useScan.onclick=()=>{
     const selected=Array.from(candidates.querySelectorAll(':checked'),x=>x.dataset.original)
     if(!selected.length)return
+    for(const input of candidates.querySelectorAll(':checked')){
+        const item=scanExamples.get(input.value)
+        if(item?.sentence)selectedSentences.set(item.original,item.sentence)
+    }
     words.value=[words.value.trim(),...selected].filter(Boolean).join('\n')
     stopScan()
     words.oninput()
@@ -759,14 +908,8 @@ function showCandidates(text,forms){
         const word=line.trim().split(/\t|[,，:：|]|\s+(?=(?:[a-z]+\.\s*)?[^a-zA-Z\s])/)[0].trim()
         known.add(wordKey(word,forms))
     }
-    const tokens=text.toLowerCase().replace(/[’‘]/g,"'").replace(/([a-z])-\s*\n\s*([a-z])/g,'$1$2')
-        .match(/\b[a-z]+(?:['-][a-z]+)*\b/g)||[]
-    const unique=new Map()
-    for(const original of tokens){
-        if(original.length<2||original.length>50)continue
-        const w=wordKey(original,forms)
-        if(!unique.has(w)||original!==w&&unique.get(w)===w)unique.set(w,original)
-    }
+    scanExamples=collectExamples(text,forms)
+    const unique=scanExamples
     const list=[...unique.keys()].filter(w=>!known.has(w))
     if(!list.length){
         scanStatus.textContent=unique.size?'识别的单词都已收录或待录入':'没有识别到英文单词'
@@ -776,7 +919,7 @@ function showCandidates(text,forms){
     scanStatus.textContent='找到 '+list.length+' 个可选单词'
     const skipped=unique.size-list.length
     scanHint.textContent=(forms?'已按原形去重':'已去重')+(skipped?'，跳过 '+skipped+' 个已收录或待录入的词':'')+'。请核对拼写。'
-    candidates.innerHTML=list.map(w=>'<label><input type="checkbox" value="'+esc(w)+'" data-original="'+esc(unique.get(w))+'"><span>'+formLabel(unique.get(w),w)+'</span></label>').join('')
+    candidates.innerHTML=list.map(w=>'<label><input type="checkbox" value="'+esc(w)+'" data-original="'+esc(unique.get(w).original)+'"><span>'+formLabel(unique.get(w).original,w)+'</span></label>').join('')
     $('#choices').hidden=false
     updateSelection()
 }
@@ -873,7 +1016,7 @@ function resetDraft(){
     preview.replaceChildren();$('.error').textContent=''
 }
 function openAdd(i=-1){
-    resetDraft();corrections.clear()
+    resetDraft();corrections.clear();selectedSentences.clear()
     editing=i;let x=db.list[i]
     autoBase.checked=i<0
     autoBase.parentElement.hidden=i>=0
@@ -941,6 +1084,14 @@ async function lookup(token){
         $('.error').textContent=entries.length?'编辑时请保留一个单词。':skipped&&forms?'这些单词或其原形已收录，无需重复录入。':'没有新增单词，请检查内容是否重复。'
         return
     }
+    for(const [originalForm,sentence] of selectedSentences){
+        const item=batch.get(wordKey(originalForm,forms))
+        if(item&&!item.sentence)Object.assign(item,{sentence,originalForm})
+    }
+    if(editing>=0){
+        const old=db.list[editing]
+        if(old.sentence&&wordKey(old.w)===entries[0].key)Object.assign(entries[0],{sentence:old.sentence,originalForm:old.originalForm})
+    }
     preview.textContent='正在查询 '+entries.length+' 个词…'
     const common=await dictionary('common')
     if(token!==generation||!modal.open)return
@@ -964,6 +1115,9 @@ async function lookup(token){
         '<div class="result"><strong>'+formLabel(original,w)+'</strong><input aria-label="音标" placeholder="暂无音标（可选）" value="'+esc(p)+'"><input aria-label="中文释义" placeholder="未查到，请补充中文释义" value="'+esc(m)+'"></div>').join('')
     preview.querySelectorAll('.result').forEach((row,i)=>{
         const it=entries[i]
+        if(it.sentence){
+            row.insertAdjacentHTML('beforeend','<details class="excerpt"><summary>试卷原句</summary><p lang="en">'+highlighted(it.sentence,it.originalForm)+'</p></details>')
+        }
         row.oninput=()=>{
             it.p=row.children[1].value.trim().replace(/^\/|\/$/g,'')
             it.m=row.children[2].value.trim()
@@ -987,14 +1141,24 @@ $('form').onsubmit=async e=>{
     const missing=entries.findIndex(x=>!x.m)
     if(missing!==-1){
         $('.error').textContent='请补充“'+entries[missing].w+'”的中文释义，或检查拼写。'
-        preview.querySelectorAll('.result')[missing].lastElementChild.focus()
+        preview.querySelectorAll('.result')[missing].querySelector('[aria-label="中文释义"]').focus()
         return
     }
     const source=paper.value.trim()||'未分类'
     if(editing<0&&db.demo)db={list:[]}
-    for(const {w,m,p} of entries){
-        if(editing>=0)Object.assign(db.list[editing],{w,m,p,source})
-        else db.list.push({w,m,p,source,level:0,due:day(),...(!autoBase.checked?{keepForm:true}:{})})
+    for(const {w,m,p,sentence,originalForm} of entries){
+        if(editing>=0){
+            const old=db.list[editing]
+            if(wordKey(old.w)!==wordKey(w)){
+                delete old.sentence;delete old.originalForm;delete old.translation
+            }
+            Object.assign(old,{w,m,p,source})
+        }else{
+            const word={w,m,p,source,level:0,due:day()}
+            if(!autoBase.checked)word.keepForm=true
+            if(sentence)Object.assign(word,{sentence,originalForm})
+            db.list.push(word)
+        }
     }
     last=null;save();modal.close();go(editing<0?0:1)
     toast(editing>=0?'已保存':'已录入 '+entries.length+' 个单词'+(skipped?'，跳过重复 '+skipped+' 个':''))
