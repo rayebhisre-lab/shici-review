@@ -268,6 +268,17 @@ body.focus[data-scene=christmas]:before{background-position:8% center}
 
 .tools [hidden]{display:none}
 @media(max-width:360px){.tools button{padding:7px}.heading h1{font-size:19px}.focus .tools .settingLabel{display:none}}
+.formOption{display:flex;align-items:center;gap:7px;margin:10px 0 0;font-size:14px;color:#276448;cursor:pointer}
+.formOption input{width:17px;height:17px;margin:0;accent-color:#12765c}
+.formOption[hidden]{display:none}
+@media(max-width:520px){
+    #words{height:87px}
+    #preview{max-height:clamp(120px,calc(100dvh - 610px),28vh)}
+    #photoTools{margin-top:10px}
+    #photoTools+label,form label[for=paper]{margin-top:10px}
+    #saveWord{margin-top:12px}
+}
+.result strong small,#candidates small{font-weight:400;color:#62756d;font-size:13px}
 </style>
 <header><div class="wrap bar">
 <div class="logo line"><svg viewBox="0 0 40 40"><path fill="#118368" d="M2 9Q12 8 19 15V36Q12 30 2 30Z"/><path fill="#32b38e" d="M22 15Q29 8 38 9V30Q29 30 22 36Z"/><path fill="#80cf93" d="M20 12Q12 8 14 1Q23 2 20 12"/><path fill="#118368" d="M22 10Q22 2 32 2Q31 9 22 10"/></svg>拾词</div>
@@ -287,6 +298,7 @@ body.focus[data-scene=christmas]:before{background-position:8% center}
 </div>
 <label for="words">英文单词或短语</label><textarea id="words" rows="4" placeholder="achieve&#10;take part in&#10;curious" required></textarea>
 <small>每行一个，自动查中文释义和音标。也可在英文后加空格填写释义。</small>
+<label class="formOption"><input type="checkbox" id="autoBase" checked>自动还原单词原形并去重</label>
 <div id="preview" aria-live="polite"></div>
 <p id="notice" class="muted"></p><p class="error" role="alert"></p>
 <button id="saveWord" class="primary">保存到单词本</button></form></dialog>
@@ -484,11 +496,19 @@ async function sync(){
         if(run===epoch){busy=false;if(retry)setTimeout(sync,100)}
     }
 }
-$('#merge').onclick=()=>{
+$('#merge').onclick=async()=>{
     if(!ready||!user)return
+    const run=epoch
+    const forms=await dictionary('forms')
+    if(run!==epoch||!ready||!accountBox.open)return
+    if(!forms)return feedback('词形表加载失败，请稍后重试。')
     let local=guest();if(local.demo)return
-    let seen=new Set(db.list.map(x=>x.w.toLowerCase()))
-    let add=local.list.filter(x=>!seen.has(x.w.toLowerCase()))
+    const seen=knownWords(db.list,forms),add=[]
+    for(const x of local.list){
+        const key=wordKey(x.w,x.keepForm?null:forms)
+        if(seen.has(key)||seen.has(wordKey(x.w)))continue
+        seen.add(key);seen.add(wordKey(x.w));add.push(x)
+    }
     if(!add.length)return feedback('本机单词均已存在。')
     db.list.push(...add);last=null;save();go(0);feedback('已加入 '+add.length+' 个单词，请等待同步完成。')
 }
@@ -679,6 +699,22 @@ function dictionary(part){
     }
     return dictionaries.get(part)
 }
+const autoBase=$('#autoBase')
+function wordKey(w,forms){
+    const key=w.trim().toLowerCase().replaceAll('’',"'")
+    return forms&&Object.hasOwn(forms,key)?forms[key]:key
+}
+function knownWords(list,forms){
+    const seen=new Set()
+    for(const x of list){
+        seen.add(wordKey(x.w))
+        if(!x.keepForm)seen.add(wordKey(x.w,forms))
+    }
+    return seen
+}
+function formLabel(original,w){
+    return (wordKey(original)===wordKey(w)?'':'<small>'+esc(original)+' → </small>')+esc(w)
+}
 const scan=$('#scan'),sheet=$('#sheet'),candidates=$('#candidates'),useScan=$('#useScan')
 const scanStatus=$('#scanStatus'),scanHint=$('#scanHint'),progressBar=$('#scanProgress')
 let currentJob=null
@@ -709,7 +745,7 @@ $('#pickAll').onclick=()=>{
 }
 candidates.onchange=updateSelection
 useScan.onclick=()=>{
-    const selected=Array.from(candidates.querySelectorAll(':checked'),x=>x.value)
+    const selected=Array.from(candidates.querySelectorAll(':checked'),x=>x.dataset.original)
     if(!selected.length)return
     words.value=[words.value.trim(),...selected].filter(Boolean).join('\n')
     stopScan()
@@ -717,24 +753,30 @@ useScan.onclick=()=>{
     words.scrollTop=words.scrollHeight
     prepare()
 }
-function showCandidates(text){
-    const known=new Set(db.demo?[]:db.list.map(x=>x.w.toLowerCase()))
+function showCandidates(text,forms){
+    const known=knownWords(db.demo?[]:db.list,forms)
     for(const line of words.value.split('\n')){
         const word=line.trim().split(/\t|[,，:：|]|\s+(?=(?:[a-z]+\.\s*)?[^a-zA-Z\s])/)[0].trim()
-        known.add(word.toLowerCase())
+        known.add(wordKey(word,forms))
     }
     const tokens=text.toLowerCase().replace(/[’‘]/g,"'").replace(/([a-z])-\s*\n\s*([a-z])/g,'$1$2')
         .match(/\b[a-z]+(?:['-][a-z]+)*\b/g)||[]
-    const unique=[...new Set(tokens.filter(w=>w.length>1&&w.length<=50))]
-    const list=unique.filter(w=>!known.has(w))
+    const unique=new Map()
+    for(const original of tokens){
+        if(original.length<2||original.length>50)continue
+        const w=wordKey(original,forms)
+        if(!unique.has(w)||original!==w&&unique.get(w)===w)unique.set(w,original)
+    }
+    const list=[...unique.keys()].filter(w=>!known.has(w))
     if(!list.length){
-        scanStatus.textContent=unique.length?'识别的单词都已收录或待录入':'没有识别到英文单词'
-        scanHint.textContent=unique.length?'可以返回后选择下一张试卷。':'请换一张清晰、光线均匀的照片再试。'
+        scanStatus.textContent=unique.size?'识别的单词都已收录或待录入':'没有识别到英文单词'
+        scanHint.textContent=unique.size?'可以返回后选择下一张试卷。':'请换一张清晰、光线均匀的照片再试。'
         return
     }
     scanStatus.textContent='找到 '+list.length+' 个可选单词'
-    scanHint.textContent='已去重，跳过 '+(unique.length-list.length)+' 个已收录或待录入的词。请核对拼写。'
-    candidates.innerHTML=list.map(w=>'<label><input type="checkbox" value="'+esc(w)+'">'+esc(w)+'</label>').join('')
+    const skipped=unique.size-list.length
+    scanHint.textContent=(forms?'已按原形去重':'已去重')+(skipped?'，跳过 '+skipped+' 个已收录或待录入的词':'')+'。请核对拼写。'
+    candidates.innerHTML=list.map(w=>'<label><input type="checkbox" value="'+esc(w)+'" data-original="'+esc(unique.get(w))+'"><span>'+formLabel(unique.get(w),w)+'</span></label>').join('')
     $('#choices').hidden=false
     updateSelection()
 }
@@ -801,7 +843,10 @@ async function scanPhoto(file){
         const {data}=await worker.recognize(sheet)
         if(currentJob!==job)return
         progressBar.hidden=true
-        showCandidates(data.text)
+        const forms=autoBase.checked?await dictionary('forms'):null
+        if(currentJob!==job)return
+        showCandidates(data.text,forms)
+        if(autoBase.checked&&!forms)scanHint.textContent='词形表加载失败，暂时显示原词。录入时会重试。'
     }catch{
         if(currentJob===job)scanFailed(failure)
     }finally{
@@ -830,6 +875,8 @@ function resetDraft(){
 function openAdd(i=-1){
     resetDraft();corrections.clear()
     editing=i;let x=db.list[i]
+    autoBase.checked=i<0
+    autoBase.parentElement.hidden=i>=0
     $('#photoTools').hidden=!!x
     $('form h2').textContent=x?'编辑单词':'录入单词'
     paper.value=x?x.source:''
@@ -845,13 +892,30 @@ words.oninput=()=>{
     resetDraft()
     if(words.value.trim())delay=setTimeout(prepare,450)
 }
+autoBase.onchange=()=>{
+    corrections.clear()
+    words.oninput()
+    if(words.value.trim())prepare()
+}
 function prepare(){
     clearTimeout(delay)
     if(!draft)draft=lookup(generation)
     return draft
 }
 async function lookup(token){
-    const lines=words.value.split(/\r?\n/),seen=new Set(db.demo&&editing<0?[]:db.list.filter((_,i)=>i!==editing).map(x=>x.w.toLowerCase()))
+    const lines=words.value.split(/\r?\n/)
+    const normalize=autoBase.checked
+    if(normalize)preview.textContent='正在查询单词原形…'
+    const forms=normalize?await dictionary('forms'):null
+    if(token!==generation||!modal.open)return
+    preview.replaceChildren()
+    if(normalize&&!forms){
+        $('.error').textContent='词形表加载失败，请重新保存以重试，或取消勾选按原词录入。'
+        return
+    }
+    $('.error').textContent=''
+    const seen=knownWords(db.demo&&editing<0?[]:db.list.filter((_,i)=>i!==editing),forms)
+    const batch=new Map()
     const entries=[]
     let skipped=0
     for(let [i,line] of lines.entries()){
@@ -859,13 +923,22 @@ async function lookup(token){
         if(!line)continue
         const parts=line.match(/^([a-zA-Z][a-zA-Z’' .-]*?)(?:(?:\t+|\s*[,，:：|]\s*|\s+(?=(?:[a-z]+\.\s*)?[^a-zA-Z\s]))(.+))?$/)
         if(!parts){$('.error').textContent='请检查第 '+(i+1)+' 行，每行输入一个英文单词或短语。';return}
-        const w=parts[1].trim(),key=w.toLowerCase()
-        if(seen.has(key)){skipped++;continue}
-        seen.add(key)
-        entries.push({w,key,line,m:parts[2]?.trim()||'',p:''})
+        const original=parts[1].trim(),key=wordKey(original,forms)
+        const w=wordKey(original)===key?original:key
+        const meaning=parts[2]?.trim()||''
+        if(seen.has(key)||seen.has(wordKey(original))){skipped++;continue}
+        if(batch.has(key)){
+            const first=batch.get(key)
+            first.m||=meaning
+            if(wordKey(first.original)===key&&wordKey(original)!==key)first.original=original
+            skipped++;continue
+        }
+        const item={original,w,key,line,m:meaning,p:''}
+        batch.set(key,item)
+        entries.push(item)
     }
     if(!entries.length||editing>=0&&entries.length!==1){
-        $('.error').textContent=entries.length?'编辑时请保留一个单词。':'没有新增单词，请检查内容是否重复。'
+        $('.error').textContent=entries.length?'编辑时请保留一个单词。':skipped&&forms?'这些单词或其原形已收录，无需重复录入。':'没有新增单词，请检查内容是否重复。'
         return
     }
     preview.textContent='正在查询 '+entries.length+' 个词…'
@@ -887,8 +960,8 @@ async function lookup(token){
         Object.assign(item,corrections.get(item.line))
     }))
     if(token!==generation||!modal.open)return
-    preview.innerHTML='<small>查词结果 · 可直接修改'+(skipped?'，跳过重复 '+skipped+' 个':'')+'</small>'+entries.map(({w,m,p})=>
-        '<div class="result"><strong>'+esc(w)+'</strong><input aria-label="音标" placeholder="暂无音标（可选）" value="'+esc(p)+'"><input aria-label="中文释义" placeholder="未查到，请补充中文释义" value="'+esc(m)+'"></div>').join('')
+    preview.innerHTML='<small>查词结果 · 可直接修改'+(skipped?'，跳过重复 '+skipped+' 个':'')+'</small>'+entries.map(({original,w,m,p})=>
+        '<div class="result"><strong>'+formLabel(original,w)+'</strong><input aria-label="音标" placeholder="暂无音标（可选）" value="'+esc(p)+'"><input aria-label="中文释义" placeholder="未查到，请补充中文释义" value="'+esc(m)+'"></div>').join('')
     preview.querySelectorAll('.result').forEach((row,i)=>{
         const it=entries[i]
         row.oninput=()=>{
@@ -908,7 +981,8 @@ $('form').onsubmit=async e=>{
     const result=await prepare()
     if(token!==generation)return
     submitWord.disabled=false;words.readOnly=false
-    if(!result||!modal.open||scan.open)return
+    if(!result){draft=null;return}
+    if(!modal.open||scan.open)return
     const {entries,skipped}=result
     const missing=entries.findIndex(x=>!x.m)
     if(missing!==-1){
@@ -920,7 +994,7 @@ $('form').onsubmit=async e=>{
     if(editing<0&&db.demo)db={list:[]}
     for(const {w,m,p} of entries){
         if(editing>=0)Object.assign(db.list[editing],{w,m,p,source})
-        else db.list.push({w,m,p,source,level:0,due:day()})
+        else db.list.push({w,m,p,source,level:0,due:day(),...(!autoBase.checked?{keepForm:true}:{})})
     }
     last=null;save();modal.close();go(editing<0?0:1)
     toast(editing>=0?'已保存':'已录入 '+entries.length+' 个单词'+(skipped?'，跳过重复 '+skipped+' 个':''))
