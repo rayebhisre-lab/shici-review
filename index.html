@@ -116,6 +116,20 @@ button:disabled{opacity:.55;cursor:wait}
 .result input{padding:7px 9px;min-width:0;font-size:14px}
 .result input:last-child{grid-column:1/-1}
 .result input:last-child:placeholder-shown{border-color:#d79961}
+#photoTools{margin-top:15px}
+#photoTools .row button{flex:1;color:#13765f;background:#edf8f3;border:1px solid #cce9de;padding:11px 2px;font-weight:600}
+#photoTools small{display:block;margin-top:6px;font-size:12px}
+#scan{width:min(600px,95%);padding:22px}
+.scanHead{margin:18px 0;gap:14px}
+#sheet{width:72px;height:86px;object-fit:contain;background:#f2f5f4;border-radius:7px}
+#scanProgress{width:100%;height:9px;accent-color:var(--green)}
+#scanHint{margin-top:4px}
+#candidates{display:flex;flex-wrap:wrap;gap:8px;max-height:42vh;overflow:auto;margin:12px 0 21px;padding:2px}
+#candidates label{display:flex;align-items:center;gap:7px;font:16px Arial,sans-serif;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0;cursor:pointer;overflow-wrap:anywhere;max-width:100%}
+#candidates label:has(:checked){background:#e1f7ee;color:#096950;border-color:#60bb9f}
+#candidates input{width:16px;height:16px;margin:0;accent-color:var(--green);flex:none}
+#useScan:disabled{opacity:.5;cursor:default}
+@media(max-width:500px){#scan,dialog:first-of-type{padding:16px}#candidates label{padding:9px}#photoTools button{font-size:14px}}
 </style>
 <header><div class="wrap bar">
 <div class="logo line"><svg viewBox="0 0 40 40"><path fill="#118368" d="M2 9Q12 8 19 15V36Q12 30 2 30Z"/><path fill="#32b38e" d="M22 15Q29 8 38 9V30Q29 30 22 36Z"/><path fill="#80cf93" d="M20 12Q12 8 14 1Q23 2 20 12"/><path fill="#118368" d="M22 10Q22 2 32 2Q31 9 22 10"/></svg>拾词</div>
@@ -124,11 +138,30 @@ button:disabled{opacity:.55;cursor:wait}
 <main class="wrap"></main>
 <dialog><form><div class="row"><h2>录入单词</h2><button type="button" onclick="modal.close()" aria-label="关闭">✕</button></div>
 <label for="paper">试卷名称</label><input id="paper" list="sources" placeholder="例如：期末英语模拟卷（一）" maxlength="80"><datalist id="sources"></datalist>
+<div id="photoTools">
+<div class="row">
+<button type="button" id="cameraBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h4l2-3h6l2 3h4a1 1 0 0 1 1 1v13H2V7a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg>拍照识别</button>
+<button type="button" id="photoBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="m3 17 5-5 4 4 5-6 4 5"/><circle cx="9" cy="8" r="1"/></svg>上传试卷照片</button>
+</div>
+<input hidden type="file" id="camera" accept="image/*" capture="environment">
+<input hidden type="file" id="photo" accept="image/*">
+<small>请正对试卷拍摄，保持文字清晰。照片仅在本机识别。</small>
+</div>
 <label for="words">英文单词或短语</label><textarea id="words" rows="4" placeholder="achieve&#10;take part in&#10;curious" required></textarea>
 <small>每行一个，自动查中文释义和音标。也可在英文后加空格填写释义。</small>
 <div id="preview" aria-live="polite"></div>
 <p id="notice" class="muted"></p><p class="error" role="alert"></p>
 <button id="saveWord" class="primary">保存到单词本</button></form></dialog>
+<dialog id="scan" aria-labelledby="scanTitle">
+<div class="row"><h2 id="scanTitle">试卷识别</h2><button type="button" id="exitScan" aria-label="关闭识别">✕</button></div>
+<div class="line scanHead"><canvas id="sheet" width="1" height="1"></canvas>
+<div><strong id="scanStatus" role="status"></strong><progress id="scanProgress" max="1"></progress><p id="scanHint" class="muted"></p></div></div>
+<section id="choices" hidden>
+<div class="row"><strong>勾选不认识的单词</strong><button class="link" id="pickAll">全选</button></div>
+<div id="candidates"></div>
+</section>
+<div class="row"><button id="backScan" class="link">返回录入</button><button id="useScan" class="primary" disabled>加入录入框</button></div>
+</dialog>
 <dialog id="account">
 <div class="row"><h2 id="title">登录拾词</h2><button onclick="accountBox.close()" aria-label="关闭">✕</button></div>
 <form id="credentials">
@@ -418,6 +451,148 @@ function dictionary(part){
     }
     return dictionaries.get(part)
 }
+const scan=$('#scan'),sheet=$('#sheet'),candidates=$('#candidates'),useScan=$('#useScan')
+const scanStatus=$('#scanStatus'),scanHint=$('#scanHint'),progressBar=$('#scanProgress')
+let currentJob=null
+function stopScan(){
+    if(currentJob){
+        clearTimeout(currentJob.timer)
+        currentJob.worker?.terminate()
+        currentJob.worker=null
+        currentJob=null
+    }
+    sheet.width=sheet.height=1
+    candidates.replaceChildren()
+    scan.close()
+}
+$('#backScan').onclick=$('#exitScan').onclick=stopScan
+scan.oncancel=e=>{e.preventDefault();stopScan()}
+modal.addEventListener('close',stopScan)
+function updateSelection(){
+    const count=candidates.querySelectorAll(':checked').length
+    useScan.disabled=!count
+    useScan.textContent='加入录入框（'+count+'）'
+    $('#pickAll').textContent=count===candidates.childElementCount?'取消全选':'全选'
+}
+$('#pickAll').onclick=()=>{
+    const checked=!!candidates.querySelector(':not(:checked)[type=checkbox]')
+    for(const input of candidates.querySelectorAll('input'))input.checked=checked
+    updateSelection()
+}
+candidates.onchange=updateSelection
+useScan.onclick=()=>{
+    const selected=Array.from(candidates.querySelectorAll(':checked'),x=>x.value)
+    if(!selected.length)return
+    words.value=[words.value.trim(),...selected].filter(Boolean).join('\n')
+    stopScan()
+    words.oninput()
+    words.scrollTop=words.scrollHeight
+    prepare()
+}
+function showCandidates(text){
+    const known=new Set(db.demo?[]:db.list.map(x=>x.w.toLowerCase()))
+    for(const line of words.value.split('\n')){
+        const word=line.trim().split(/\t|[,，:：|]|\s+(?=(?:[a-z]+\.\s*)?[^a-zA-Z\s])/)[0].trim()
+        known.add(word.toLowerCase())
+    }
+    const tokens=text.toLowerCase().replace(/[’‘]/g,"'").replace(/([a-z])-\s*\n\s*([a-z])/g,'$1$2')
+        .match(/\b[a-z]+(?:['-][a-z]+)*\b/g)||[]
+    const unique=[...new Set(tokens.filter(w=>w.length>1&&w.length<=50))]
+    const list=unique.filter(w=>!known.has(w))
+    if(!list.length){
+        scanStatus.textContent=unique.length?'识别的单词都已收录或待录入':'没有识别到英文单词'
+        scanHint.textContent=unique.length?'可以返回后选择下一张试卷。':'请换一张清晰、光线均匀的照片再试。'
+        return
+    }
+    scanStatus.textContent='找到 '+list.length+' 个可选单词'
+    scanHint.textContent='已去重，跳过 '+(unique.length-list.length)+' 个已收录或待录入的词。请核对拼写。'
+    candidates.innerHTML=list.map(w=>'<label><input type="checkbox" value="'+esc(w)+'">'+esc(w)+'</label>').join('')
+    $('#choices').hidden=false
+    updateSelection()
+}
+async function readPhoto(file){
+    const url=URL.createObjectURL(file)
+    try{
+        const image=new Image()
+        image.src=url
+        await image.decode()
+        return image
+    }finally{URL.revokeObjectURL(url)}
+}
+function scanFailed(message){
+    progressBar.hidden=true
+    scanStatus.textContent='未能完成识别'
+    scanHint.textContent=message
+}
+async function scanPhoto(file){
+    const job={}
+    currentJob=job
+    $('#choices').hidden=true
+    useScan.disabled=true
+    useScan.textContent='加入录入框'
+    scanStatus.textContent='正在读取照片…'
+    scanHint.textContent='首次使用需下载英文识别模型，请稍候。'
+    progressBar.hidden=false
+    progressBar.removeAttribute('value')
+    scan.showModal()
+    let failure='请使用浏览器支持的清晰照片，如 JPG 或 PNG。'
+    try{
+        const image=await readPhoto(file)
+        if(currentJob!==job)return
+        const scale=Math.min(2,2500/Math.max(image.naturalWidth,image.naturalHeight))
+        sheet.width=Math.max(1,Math.round(image.naturalWidth*scale))
+        sheet.height=Math.max(1,Math.round(image.naturalHeight*scale))
+        const ctx=sheet.getContext('2d')
+        ctx.fillStyle='white'
+        ctx.fillRect(0,0,sheet.width,sheet.height)
+        ctx.drawImage(image,0,0,sheet.width,sheet.height)
+        failure='请检查网络后重试，或换一张较小的照片。'
+        scanStatus.textContent='正在准备英文识别…'
+        const root=new URL('./ocr/',location.href).href
+        const engine=await import('./ocr/tesseract.esm.min.js')
+        if(currentJob!==job)return
+        const worker=await Promise.race([
+            engine.default.createWorker('eng',1,{
+                workerPath:root+'worker.min.js',corePath:root,langPath:root.slice(0,-1),workerBlobURL:false,
+                logger:info=>{
+                    if(currentJob!==job||info.status!=='recognizing text')return
+                    progressBar.value=info.progress
+                    scanStatus.textContent='正在识别英文 '+Math.round(info.progress*100)+'%'
+                    scanHint.textContent='识别完成后可勾选生词。'
+                }
+            }).then(w=>{
+                if(currentJob!==job){w.terminate();return}
+                job.worker=w
+                return w
+            }),
+            new Promise((_,reject)=>{job.timer=setTimeout(reject,90000)})
+        ])
+        clearTimeout(job.timer)
+        if(currentJob!==job)return
+        await worker.setParameters({tessedit_pageseg_mode:'3',user_defined_dpi:'300'})
+        const {data}=await worker.recognize(sheet)
+        if(currentJob!==job)return
+        progressBar.hidden=true
+        showCandidates(data.text)
+    }catch{
+        if(currentJob===job)scanFailed(failure)
+    }finally{
+        clearTimeout(job.timer)
+        job.worker?.terminate()
+        job.worker=null
+        if(currentJob===job)currentJob=null
+    }
+}
+for(const id of ['camera','photo']){
+    const input=$('#'+id)
+    $('#'+id+'Btn').onclick=()=>input.click()
+    input.onchange=()=>{
+        const file=input.files[0]
+        input.value=''
+        if(file)scanPhoto(file)
+    }
+}
+
 let editing=-1,delay,generation=0,draft=null,corrections=new Map()
 function resetDraft(){
     clearTimeout(delay);generation++;draft=null
@@ -427,6 +602,7 @@ function resetDraft(){
 function openAdd(i=-1){
     resetDraft();corrections.clear()
     editing=i;let x=db.list[i]
+    $('#photoTools').hidden=!!x
     $('form h2').textContent=x?'编辑单词':'录入单词'
     paper.value=x?x.source:''
     words.value=x?x.w+'\t'+x.m:''
@@ -499,11 +675,12 @@ async function lookup(token){
 $('form').onsubmit=async e=>{
     e.preventDefault()
     const token=generation
+    if(scan.open)return
     submitWord.disabled=true;words.readOnly=true
     const result=await prepare()
     if(token!==generation)return
     submitWord.disabled=false;words.readOnly=false
-    if(!result||!modal.open)return
+    if(!result||!modal.open||scan.open)return
     const {entries,skipped}=result
     const missing=entries.findIndex(x=>!x.m)
     if(missing!==-1){
