@@ -129,7 +129,7 @@ button:disabled{opacity:.55;cursor:wait}
 #useScan:disabled{opacity:.5;cursor:default}
 @media(max-width:500px){#scan,dialog:first-of-type{padding:16px}#candidates label{padding:9px}#photoTools button{font-size:14px}}
 body{background:#1f100b;color:#fff5dc}
-body:before{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(#100a0740,#0b080619 65%,#150a0866),url(christmas.webp) center/100% 100% no-repeat}
+body:before{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(#100a0740,#0b080619 65%,#150a0866),var(--wall) center/100% 100% no-repeat}
 header{background:#160e0bbc;border-bottom:1px solid #ffde983b;backdrop-filter:blur(16px)}
 .bar{height:68px}
 .logo svg path{fill:#efc887}
@@ -182,7 +182,7 @@ main.wrap{width:88%}
 }
 @media(max-width:820px){
 main.wrap{width:min(94%,630px)}.grid{grid-template-columns:1fr}
-body:before{background:linear-gradient(transparent 0%,#1f100b22 65%,#1f100b 100%) top/100% 74vw no-repeat,url(christmas.webp) top/100% 74vw no-repeat}
+body:before{background:linear-gradient(transparent 0%,#1f100b22 65%,#1f100b 100%) top/100% 74vw no-repeat,var(--wall) top/100% 74vw no-repeat}
 .heading{margin:17vw 0 12px}.grid .card{min-height:330px}.chart{margin-top:38px}
 }
 @media(max-width:740px){
@@ -199,6 +199,75 @@ body:before{top:102px;background-size:100% 65vw,100% 65vw}
 .grid .card{backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px);background:linear-gradient(150deg,#241b17b0,#17131799 48%,#351a0fba)}
 @media(min-width:821px) and (max-width:1060px){main.wrap{width:86%}.grid .panel{padding:18px}.actions{gap:7px}.actions button{gap:5px}}
 @media(max-width:740px){.heading{margin-top:38vw}.grid .card{background:linear-gradient(145deg,#31211dd4,#221718e0)}}
+body{--wall:url(christmas.webp);--tint:39,25,19;--accent:#ffdc9b}
+body[data-scene=rain]{--tint:8,36,40;--accent:#ade4d8;background:#0c2123}
+body[data-scene=snow]{--tint:13,32,57;--accent:#b9ecff;background:#0a182e}
+body[data-scene=sea]{--tint:62,36,52;--accent:#ffdeb8;background:#311b2b}
+body:not([data-scene=christmas]) .ornament svg{display:none}
+body:not([data-scene=christmas]) .ornament{font-size:0}
+body:not([data-scene=christmas]) .ornament span{font-size:18px;color:var(--accent)}
+body[data-scene=christmas] .ornament span{display:none}
+body:not([data-scene=christmas]) .ornament:after,body:not([data-scene=christmas]) .ornament:before{background:var(--accent);width:22px}
+body:not([data-scene=christmas]) .ornament{gap:7px;opacity:.85}
+body:not([data-scene=christmas]) .grid .panel,body:not([data-scene=christmas]) header{background:rgba(var(--tint),.84)}
+body:not([data-scene=christmas]) .inside{background:rgb(var(--tint))}
+body:not([data-scene=christmas]) .grid .card{background:rgba(var(--tint),.71)}
+body:not([data-scene=christmas]) .grid .tag,.grid .reveal,.grid .link,.sound button{color:var(--accent)}
+body:not([data-scene=christmas]) .word{color:#fff9f3}
+.tools{display:flex;gap:8px;align-items:center}
+.tools button,.tools .muted{padding:8px 13px;background:rgba(var(--tint),.82);color:#fff5df;border:1px solid #ffffff36;backdrop-filter:blur(10px);font-size:14px;border-radius:22px}
+.tools button:hover{color:white;box-shadow:0 0 0 1px var(--accent)}
+.tools button svg{width:17px;height:17px}
+.tools .focusBtn{background:var(--accent);color:#281e15;border:1px solid transparent;font-weight:600}
+.tools .focusBtn:hover{color:#281e15;filter:brightness(1.05)}
+.tools .muted{margin-right:5px}
+.tools .playing{color:var(--accent)}
+#ambience{background:#fffaf3;color:#392b23;padding:23px}
+#scenes,#tracks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:18px 0 22px}
+#scenes button{background-size:cover;background-position:center;aspect-ratio:1.85;justify-content:start;align-items:end;padding:9px 11px;color:white;font-weight:600;text-shadow:0 1px 4px black}
+#scenes button[aria-pressed=true]{outline:3px solid #19775b;outline-offset:2px}
+#scenes button[aria-pressed=true]:after{content:"✓";margin-left:auto;background:#157357;border-radius:50%;width:23px;height:23px}
+#tracks{grid-template-columns:repeat(4,1fr);gap:6px;margin:12px 0}
+#tracks button{padding:10px 0;background:#efeae2;font-size:14px}
+#tracks button[aria-pressed=true]{background:#12664f;color:white}
+.volume{gap:12px;margin:18px 0 24px}
+.volume>*{flex:none;margin:0}
+#level{flex:1;min-width:0;padding:0;accent-color:#12664f;cursor:pointer}
+#percent{width:42px;text-align:right}
+body.focus:before{top:0;background:linear-gradient(#08060236,#05040125,#05040254),var(--wall) center/cover no-repeat}
+.focus header,.focus aside,.focus .heading h1,.focus .tools .muted,.focus .footer>span,.focus .card>.row .tag{display:none}
+.focus main.wrap{width:min(94%,1180px);min-height:100svh;display:flex;flex-direction:column;align-items:center}
+.focus .heading{width:100%;margin:22px 0 8px;justify-content:end}
+.focus .grid{display:block;width:min(630px,100%);margin:auto}
+.focus .grid .card{background:rgba(var(--tint),.61);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);min-height:clamp(330px,48svh,520px);border-color:#ffffff38}
+.focus .card>.row{justify-content:end}
+.focus .word{font-size:clamp(48px,7vw,86px)}
+.focus .footer{min-height:42px;margin:10px 0 20px;justify-content:center}
+.focus .face{padding-bottom:48px}
+.focus .actions button{min-height:62px}
+.focus .sound{color:#fff4e5}
+@media(max-width:820px){
+.heading .tools .muted{display:none}
+body:not([data-scene=christmas]):not(.focus):before{background:linear-gradient(transparent 45%,rgb(var(--tint))) top/100% 74vw no-repeat,var(--wall) top/100% 74vw no-repeat}
+.focus .grid .card{min-height:clamp(310px,43svh,435px)}
+.focus .heading{margin-top:16px}
+.focus .face{padding-bottom:28px}
+.focus:before{background-position:70% center}
+body.focus[data-scene=snow]:before{background-position:87% center}
+body.focus[data-scene=sea]:before{background-position:18% center}
+body.focus[data-scene=rain]:before{background-position:90% center}
+body.focus[data-scene=christmas]:before{background-position:8% center}
+}
+@media(max-width:520px){
+.tools{gap:6px}.tools button{padding:8px 10px;font-size:13px;gap:5px}
+.tools .settingLabel{display:none}.focus .tools .settingLabel{display:inline}
+.focus .heading{justify-content:center}.focus .actions button{min-height:50px}
+#ambience{padding:17px}
+#scenes button{font-size:13px;aspect-ratio:1.55;padding:7px}
+}
+
+.tools [hidden]{display:none}
+@media(max-width:360px){.tools button{padding:7px}.heading h1{font-size:19px}.focus .tools .settingLabel{display:none}}
 </style>
 <header><div class="wrap bar">
 <div class="logo line"><svg viewBox="0 0 40 40"><path fill="#118368" d="M2 9Q12 8 19 15V36Q12 30 2 30Z"/><path fill="#32b38e" d="M22 15Q29 8 38 9V30Q29 30 22 36Z"/><path fill="#80cf93" d="M20 12Q12 8 14 1Q23 2 20 12"/><path fill="#118368" d="M22 10Q22 2 32 2Q31 9 22 10"/></svg>拾词</div>
@@ -246,6 +315,14 @@ body:before{top:102px;background-size:100% 65vw,100% 65vw}
 <div id="importArea"><p class="muted" id="localInfo"></p><button id="merge" class="primary">导入本机单词</button></div>
 <p><button id="logout" class="error">退出登录</button></p>
 </section><p id="feedback" role="status"></p>
+</dialog>
+<dialog id="ambience" aria-labelledby="ambientTitle">
+<div class="row"><h2 id="ambientTitle">背景与声音</h2><button onclick="ambience.close()" aria-label="关闭设置">✕</button></div>
+<div id="scenes"></div>
+<div class="row"><strong>白噪音</strong><button id="mute" class="link">关闭声音</button></div>
+<div id="tracks"></div>
+<div class="line volume"><label for="level">音量</label><input type="range" min="0" max="100" id="level"><output for="level" id="percent"></output></div>
+<div class="row"><small id="soundState" role="status">声音已关闭</small><button class="primary" onclick="ambience.close()">完成</button></div>
 </dialog>
 <div id="toast" role="status"></div>
 <script>
@@ -333,7 +410,7 @@ $('#logout').onclick=async()=>{
 }
 function activate(next){
     if((next?.id||null)===(user?.id||null))return
-    epoch++;changes++;busy=false;ready=false;last=null;user=next
+    stopAudio();focused=false;document.body.classList.remove('focus');epoch++;changes++;busy=false;ready=false;last=null;user=next
     modal.close();$('form').reset();register=false
     pending=user?JSON.parse(localStorage.getItem('shici-dirty-'+user.id)||'{}'):{}
     base=[];revision=0;db=user?{list:[]}:guest()
@@ -426,7 +503,102 @@ function connect(){
 
 function toast(msg){$('#toast').textContent=msg;clearTimeout(timer);timer=setTimeout(()=>$('#toast').textContent='',2600)}
 function due(){return db.list.filter(x=>!x.cut&&x.due<=day())}
-function go(i){page=i;show=false;render()}
+const ambience=$('#ambience'),level=$('#level')
+const themes={christmas:'圣诞壁炉',rain:'雨夜书房',sea:'海边日落',snow:'极光木屋'}
+const tracks={rain:'雨声',sea:'海浪',fire:'壁炉',white:'白噪音'}
+let focused=false,context,volumeNode,sourceNode,track='',audioRequest=0,speaking=false
+const buffers=new Map()
+function toolsBar(){
+    const expand=focused?'M9 3v6H3 M15 3v6h6 M3 15h6v6 M21 15h-6v6':'M9 3H3v6 M15 3h6v6 M3 15v6h6 M21 15v6h-6'
+    return '<button aria-label="背景与声音" onclick="ambience.showModal()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2" y="4" width="20" height="16" rx="3"/><circle cx="8" cy="10" r="2"/><path d="m3 18 5-4 3 2 5-6 6 7"/></svg><span class="settingLabel">背景与声音</span></button>'+
+        '<button class="playing" aria-label="关闭白噪音" onclick="stopAudio()" '+(track?'':'hidden')+'>'+icon('audio')+'</button>'+
+        (page===0?'<button class="focusBtn" onclick="toggleFocus()"><svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="'+expand+'"/></svg>'+(focused?'退出沉浸':'沉浸复习')+'</button>':'')
+}
+function toggleFocus(){
+    focused=!focused
+    document.body.classList.toggle('focus',focused)
+    render()
+    window.scrollTo(0,0)
+}
+function setScene(id){
+    document.body.dataset.scene=id
+    document.body.style.setProperty('--wall','url('+id+'.webp)')
+    for(const b of $('#scenes').children)b.setAttribute('aria-pressed',b.value===id)
+    localStorage.setItem('shici-theme',id)
+}
+$('#scenes').innerHTML=Object.entries(themes).map(([id,name])=>'<button value="'+id+'" style="background-image:linear-gradient(transparent 25%,#0e0905d9),url('+id+'.webp)">'+name+'</button>').join('')
+$('#scenes').onclick=e=>{if(e.target.value)setScene(e.target.value)}
+const savedTheme=localStorage.getItem('shici-theme')
+setScene(Object.hasOwn(themes,savedTheme)?savedTheme:'christmas')
+$('#tracks').innerHTML=Object.entries(tracks).map(([id,name])=>'<button aria-pressed="false" value="'+id+'">'+name+'</button>').join('')
+function soundStatus(text){
+    $('#soundState').textContent=text
+    for(const b of $('#tracks').children)b.setAttribute('aria-pressed',b.value===track)
+    if($('.playing'))$('.playing').hidden=!track
+    $('#mute').disabled=!track
+}
+function adjustVolume(){
+    $('#percent').textContent=level.value+'%'
+    if(volumeNode)volumeNode.gain.setTargetAtTime(level.value/100*(speaking ? .18 : 1),context.currentTime,.06)
+}
+level.value=localStorage.getItem('shici-volume')??'35'
+level.oninput=()=>{localStorage.setItem('shici-volume',level.value);adjustVolume()}
+adjustVolume()
+function stopAudio(){
+    audioRequest++
+    if(sourceNode){
+        volumeNode.gain.setTargetAtTime(0,context.currentTime,.015)
+        sourceNode.stop(context.currentTime+.09)
+        sourceNode=null;volumeNode=null
+    }
+    track=''
+    soundStatus('声音已关闭')
+}
+async function loadTrack(id){
+    if(buffers.has(id))return buffers.get(id)
+    let buffer
+    if(id==='white'){
+        buffer=context.createBuffer(1,context.sampleRate*5,context.sampleRate)
+        const samples=buffer.getChannelData(0)
+        for(let i=0;i<samples.length;i++)samples[i]=(Math.random()*2-1)*.075
+    }else{
+        const response=await fetch('./'+id+'.mp3')
+        if(!response.ok)throw Error()
+        buffer=await context.decodeAudioData(await response.arrayBuffer())
+    }
+    buffers.set(id,buffer)
+    return buffer
+}
+async function startAudio(id){
+    const previous=track
+    stopAudio()
+    if(id===previous)return
+    const request=audioRequest
+    track=id;soundStatus('正在加载'+tracks[id]+'…')
+    try{
+        context??=new (window.AudioContext||window.webkitAudioContext)()
+        await context.resume()
+        const buffer=await loadTrack(id)
+        if(request!==audioRequest)return
+        sourceNode=context.createBufferSource()
+        sourceNode.buffer=buffer;sourceNode.loop=true
+        volumeNode=context.createGain()
+        volumeNode.gain.value=0
+        sourceNode.connect(volumeNode).connect(context.destination)
+        sourceNode.start()
+        adjustVolume()
+        soundStatus('正在播放 · '+tracks[id])
+    }catch{
+        if(request!==audioRequest)return
+        stopAudio();soundStatus('播放失败，请检查网络后重试')
+    }
+}
+$('#tracks').onclick=e=>{if(e.target.value)startAudio(e.target.value)}
+$('#mute').onclick=stopAudio
+soundStatus('声音已关闭')
+window.addEventListener('pagehide',stopAudio)
+
+function go(i){if(i!==0&&focused){focused=false;document.body.classList.remove("focus")}page=i;show=false;render()}
 function chart(){
 let nums=Array.from({length:7},(_,i)=>db.list.filter(x=>!x.cut&&x.due===day(i+1)).length)
 return '<div class="chart">'+nums.map((n,i)=>'<div>'+n+'<i style="height:'+Math.max(3,80*n/Math.max(1,...nums))+'px"></i><small>'+day(i+1).slice(5).replace('-','/')+'</small></div>').join('')+'</div>'}
@@ -434,7 +606,7 @@ function render(){
 let names=['今日复习','单词本','复习计划']
 $('nav').innerHTML=names.map((n,i)=>'<button class="'+(page===i?'active':'')+'" onclick="go('+i+')">'+icon(['cards','book','calendar'][i])+n+'</button>').join('')
 $('#add').innerHTML=icon('plus')+'录入单词'
-main.innerHTML='<div class="row heading"><h1>'+names[page]+'</h1><span class="line muted">'+icon('calendar')+new Date().toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'long'})+'</span></div>'
+main.innerHTML='<div class="row heading"><h1>'+names[page]+'</h1><div class="tools"><span class="line muted">'+icon('calendar')+new Date().toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'long'})+'</span>'+toolsBar()+'</div></div>'
 $('#add').disabled=!!user&&!ready
 if(user&&!ready){
     main.insertAdjacentHTML('beforeend','<div class="panel empty"><p id="syncStatus">正在读取云端词库…</p><button class="link" onclick="sync()">重新同步</button></div>')
@@ -449,7 +621,7 @@ function review(){
 let q=due(),x=q[0],done=db.list.filter(a=>a.done===day()).length,total=done+q.length,pct=total?Math.round(done/total*100):0
 main.insertAdjacentHTML('beforeend',`<div class="grid"><section class="stack"><div class="card panel">
 ${x?`<div class="row"><span class="tag">${icon('paper')}${esc(x.source)}</span><button class="star ${x.star?'saved':''}" aria-label="收藏" aria-pressed="${!!x.star}" onclick="star(${db.list.indexOf(x)})">${icon('star')}</button></div>
-<div class="face"><div class="ornament" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path transform="rotate(0 16 16)" d="M16 2V16M12 5l4 4 4-4M13 12l3-2 3 2"/><path transform="rotate(60 16 16)" d="M16 2V16M12 5l4 4 4-4M13 12l3-2 3 2"/><path transform="rotate(120 16 16)" d="M16 2V16M12 5l4 4 4-4M13 12l3-2 3 2"/><path transform="rotate(180 16 16)" d="M16 2V16M12 5l4 4 4-4M13 12l3-2 3 2"/><path transform="rotate(240 16 16)" d="M16 2V16M12 5l4 4 4-4M13 12l3-2 3 2"/><path transform="rotate(300 16 16)" d="M16 2V16M12 5l4 4 4-4M13 12l3-2 3 2"/></svg></div><div class="word" lang="en">${esc(x.w)}</div><div class="center sound">${x.p?'/'+esc(x.p)+'/':''}<button aria-label="播放发音" onclick="speak()">${icon('audio')}</button></div>
+<div class="face"><div class="ornament" aria-hidden="true"><span>✦</span><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path transform="rotate(0 16 16)" d="M16 2V16M12 5l4 4 4-4M13 12l3-2 3 2"/><path transform="rotate(60 16 16)" d="M16 2V16M12 5l4 4 4-4M13 12l3-2 3 2"/><path transform="rotate(120 16 16)" d="M16 2V16M12 5l4 4 4-4M13 12l3-2 3 2"/><path transform="rotate(180 16 16)" d="M16 2V16M12 5l4 4 4-4M13 12l3-2 3 2"/><path transform="rotate(240 16 16)" d="M16 2V16M12 5l4 4 4-4M13 12l3-2 3 2"/><path transform="rotate(300 16 16)" d="M16 2V16M12 5l4 4 4-4M13 12l3-2 3 2"/></svg></div><div class="word" lang="en">${esc(x.w)}</div><div class="center sound">${x.p?'/'+esc(x.p)+'/':''}<button aria-label="播放发音" onclick="speak()">${icon('audio')}</button></div>
 ${show?'<div class="meaning">'+esc(x.m)+'</div>':'<button class="reveal" onclick="flip()">'+icon('eye')+'查看释义</button>'}</div>`:
 '<div class="face"><h1>'+(total||db.list.length?'今日复习已完成':'还没有单词')+'</h1><br><button class="primary" onclick="openAdd()">继续录入单词</button></div>'}</div>
 ${x?`<div class="actions">${['again','good','cut'].map((k,i)=>'<button class="'+k+'" onclick="rate('+i+')" title="'+['本轮再练',intervals[x.level]+' 天后复习','停止复习'][i]+'">'+icon(k)+['不熟','熟','斩'][i]+'<kbd>'+(i+1)+'</kbd></button>').join('')}</div>`:''}</section>
@@ -462,7 +634,10 @@ function flip(){show=!show;render()}
 function speak(){
 if(!window.speechSynthesis)return toast('当前浏览器不支持朗读')
 speechSynthesis.cancel()
-let u=new SpeechSynthesisUtterance(due()[0].w);u.lang='en-US';u.rate=.85;u.onerror=e=>{if(e.error!=='interrupted')toast('无法播放，请检查浏览器英语语音支持')};speechSynthesis.speak(u)
+let u=new SpeechSynthesisUtterance(due()[0].w);u.lang='en-US';u.rate=.85
+u.onstart=()=>{speaking=true;adjustVolume()}
+u.onend=()=>{speaking=false;adjustVolume()}
+u.onerror=e=>{u.onend();if(e.error!=='interrupted')toast('无法播放，请检查浏览器英语语音支持')};speechSynthesis.speak(u)
 }
 function rate(i){
 let x=due()[0];if(!x)return
@@ -751,9 +926,11 @@ $('form').onsubmit=async e=>{
     toast(editing>=0?'已保存':'已录入 '+entries.length+' 个单词'+(skipped?'，跳过重复 '+skipped+' 个':''))
 }
 document.addEventListener('keydown',e=>{
+if(ambience.open)return
+if(e.key==='Escape'&&focused&&!modal.open&&!accountBox.open){toggleFocus();return}
 if(page||accountBox.open||modal.open||e.repeat||e.ctrlKey||e.metaKey||e.altKey||!due().length)return
 if(['1','2','3'].includes(e.key))rate(+e.key-1)
-if(e.code==='Space'&&e.target===document.body){e.preventDefault();flip()}
+if(e.code==='Space'&&(e.target===document.body||e.target.closest('.tools'))){e.preventDefault();flip()}
 })
 function refresh(){if(today!==day()){today=day();last=null;go(page)}}
 setInterval(refresh,30000);window.addEventListener('focus',refresh)
