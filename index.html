@@ -110,6 +110,12 @@ aside.stack{display:flex;gap:14px}.stack,.grid{gap:14px}.chart{margin-top:15px}
 button:disabled{opacity:.55;cursor:wait}
 @media(max-width:820px){.bar{gap:8px}.bar .primary{padding:9px 10px}nav{gap:9px}}
 @media(max-width:740px){.bar{height:auto;flex-wrap:wrap;padding-top:10px}nav{order:3;width:100%;justify-content:space-around;height:46px}#accountBtn{font-size:14px}}
+#preview{max-height:30vh;overflow:auto;margin-top:12px}
+#preview:empty{display:none}
+.result{display:grid;grid-template-columns:1fr 1.1fr;gap:6px;align-items:center;padding:9px 1px;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.result input{padding:7px 9px;min-width:0;font-size:14px}
+.result input:last-child{grid-column:1/-1}
+.result input:last-child:placeholder-shown{border-color:#d79961}
 </style>
 <header><div class="wrap bar">
 <div class="logo line"><svg viewBox="0 0 40 40"><path fill="#118368" d="M2 9Q12 8 19 15V36Q12 30 2 30Z"/><path fill="#32b38e" d="M22 15Q29 8 38 9V30Q29 30 22 36Z"/><path fill="#80cf93" d="M20 12Q12 8 14 1Q23 2 20 12"/><path fill="#118368" d="M22 10Q22 2 32 2Q31 9 22 10"/></svg>拾词</div>
@@ -118,10 +124,11 @@ button:disabled{opacity:.55;cursor:wait}
 <main class="wrap"></main>
 <dialog><form><div class="row"><h2>录入单词</h2><button type="button" onclick="modal.close()" aria-label="关闭">✕</button></div>
 <label for="paper">试卷名称</label><input id="paper" list="sources" placeholder="例如：期末英语模拟卷（一）" maxlength="80"><datalist id="sources"></datalist>
-<label for="words">单词和释义</label><textarea id="words" rows="7" placeholder="achieve 实现，达到&#10;take part in 参加&#10;curious 好奇的" required></textarea>
-<small>每行一个单词或短语，英文和中文之间用空格分隔。重复的单词会自动跳过。</small>
+<label for="words">英文单词或短语</label><textarea id="words" rows="4" placeholder="achieve&#10;take part in&#10;curious" required></textarea>
+<small>每行一个，自动查中文释义和音标。也可在英文后加空格填写释义。</small>
+<div id="preview" aria-live="polite"></div>
 <p id="notice" class="muted"></p><p class="error" role="alert"></p>
-<button class="primary">保存到单词本</button></form></dialog>
+<button id="saveWord" class="primary">保存到单词本</button></form></dialog>
 <dialog id="account">
 <div class="row"><h2 id="title">登录拾词</h2><button onclick="accountBox.close()" aria-label="关闭">✕</button></div>
 <form id="credentials">
@@ -392,38 +399,126 @@ function rows(){
 let query=$('#search').value.trim().toLowerCase(),src=$('#src').value,state=$('#status').selectedIndex
 $('#rows').innerHTML=db.list.map((x,i)=>{
 if((src&&x.source!==src)||![true,!x.cut,x.star,x.cut][state]||!(x.w+'\t'+x.m).toLowerCase().includes(query))return ''
-return `<div class="entry"><div><b>${esc(x.w)}</b><small>${esc(x.source)}</small></div><div>${esc(x.m)}</div><small>${x.cut?'已斩':x.due<=day()?'今日待复习':esc(x.due)+' 复习'}</small><div class="line"><button class="star ${x.star?'saved':''}" aria-label="收藏" onclick="star(${i})">${icon('star')}</button><button class="link" onclick="edit(${i})">编辑</button>${x.cut?'<button class="link" onclick="restore('+i+')">恢复</button>':''}</div></div>`
+return `<div class="entry"><div><b>${esc(x.w)}</b>${x.p?'<small>/'+esc(x.p)+'/</small>':''}<small>${esc(x.source)}</small></div><div>${esc(x.m)}</div><small>${x.cut?'已斩':x.due<=day()?'今日待复习':esc(x.due)+' 复习'}</small><div class="line"><button class="star ${x.star?'saved':''}" aria-label="收藏" onclick="star(${i})">${icon('star')}</button><button class="link" onclick="edit(${i})">编辑</button>${x.cut?'<button class="link" onclick="restore('+i+')">恢复</button>':''}</div></div>`
 }).join('')||'<div class="empty">没有匹配的单词</div>'
 }
-let editing=-1
+const dictionaries=new Map(),preview=$('#preview'),submitWord=$('#saveWord')
+function dictionary(part){
+    if(!dictionaries.has(part)){
+        const task=fetch('./dict/'+part+'.gz?v=2',{signal:AbortSignal.timeout?.(18000)}).then(async response=>{
+            if(!response.ok)throw Error()
+            const bytes=await response.arrayBuffer()
+            if(new Uint8Array(bytes)[0]===31){
+                const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
+                return new Response(stream).json()
+            }
+            return JSON.parse(new TextDecoder().decode(bytes))
+        }).catch(()=>{dictionaries.delete(part);return null})
+        dictionaries.set(part,task)
+    }
+    return dictionaries.get(part)
+}
+let editing=-1,delay,generation=0,draft=null,corrections=new Map()
+function resetDraft(){
+    clearTimeout(delay);generation++;draft=null
+    submitWord.disabled=false;words.readOnly=false
+    preview.replaceChildren();$('.error').textContent=''
+}
 function openAdd(i=-1){
-editing=i;let x=db.list[i]
-$('form h2').textContent=x?'编辑单词':'录入单词'
-paper.value=x?x.source:''
-words.value=x?x.w+'\t'+x.m:''
-$('#sources').innerHTML=db.demo?'':sources()
-$('#notice').textContent=db.demo&&!x?'首次保存将替换全部示例词。':''
-$('.error').textContent='';modal.showModal()
+    resetDraft();corrections.clear()
+    editing=i;let x=db.list[i]
+    $('form h2').textContent=x?'编辑单词':'录入单词'
+    paper.value=x?x.source:''
+    words.value=x?x.w+'\t'+x.m:''
+    $('#sources').innerHTML=db.demo?'':sources()
+    $('#notice').textContent=db.demo&&!x?'首次保存将替换全部示例词。':''
+    modal.showModal()
+    if(x)prepare()
 }
 function edit(i){openAdd(i)}
 $('#add').onclick=()=>openAdd()
-$('form').onsubmit=e=>{
-e.preventDefault()
-let fail=msg=>$('.error').textContent=msg,lines=words.value.trim().split(/\n/).filter(s=>s.trim()),source=paper.value.trim()||'未分类'
-if(editing>=0&&lines.length!==1)return fail('编辑时请保留一个单词')
-let list=db.demo&&editing<0?[]:db.list.slice(),seen=new Set(list.filter((_,i)=>i!==editing).map(x=>x.w.toLowerCase())),added=0
-for(let [i,l] of lines.entries()){
-let match=l.trim().replace(/ +/g,' ').match(/^([a-zA-Z][a-zA-Z’' .-]*?)(?:\t+|\s*[,，:：|]\s*|\s+(?=(?:[a-z]+\.\s*)?[^a-zA-Z\s]))(.+)$/)
-if(!match)return fail('第 '+(i+1)+' 行请按“英文 中文释义”填写')
-let w=match[1].trim().replace(/ +/g,' '),m=match[2].trim()
-if(seen.has(w.toLowerCase()))continue
-seen.add(w.toLowerCase());added++
-if(editing>=0){let old=list[editing];list[editing]={...old,w,m,source,p:w===old.w?old.p:null}}
-else list.push({w,m,source,level:0,due:day()})
+words.oninput=()=>{
+    resetDraft()
+    if(words.value.trim())delay=setTimeout(prepare,450)
 }
-if(!added)return fail('没有新增单词，请检查内容是否重复')
-db.list=list;if(editing<0)db.demo=false
-last=null;save();modal.close();go(editing<0?0:1);toast(editing>=0?'已保存':'已录入 '+added+' 个单词'+(lines.length>added?'，跳过重复 '+(lines.length-added)+' 个':''))
+function prepare(){
+    clearTimeout(delay)
+    if(!draft)draft=lookup(generation)
+    return draft
+}
+async function lookup(token){
+    const lines=words.value.split(/\r?\n/),seen=new Set(db.demo&&editing<0?[]:db.list.filter((_,i)=>i!==editing).map(x=>x.w.toLowerCase()))
+    const entries=[]
+    let skipped=0
+    for(let [i,line] of lines.entries()){
+        line=line.trim().replace(/ +/g,' ')
+        if(!line)continue
+        const parts=line.match(/^([a-zA-Z][a-zA-Z’' .-]*?)(?:(?:\t+|\s*[,，:：|]\s*|\s+(?=(?:[a-z]+\.\s*)?[^a-zA-Z\s]))(.+))?$/)
+        if(!parts){$('.error').textContent='请检查第 '+(i+1)+' 行，每行输入一个英文单词或短语。';return}
+        const w=parts[1].trim(),key=w.toLowerCase()
+        if(seen.has(key)){skipped++;continue}
+        seen.add(key)
+        entries.push({w,key,line,m:parts[2]?.trim()||'',p:''})
+    }
+    if(!entries.length||editing>=0&&entries.length!==1){
+        $('.error').textContent=entries.length?'编辑时请保留一个单词。':'没有新增单词，请检查内容是否重复。'
+        return
+    }
+    preview.textContent='正在查询 '+entries.length+' 个词…'
+    const common=await dictionary('common')
+    if(token!==generation||!modal.open)return
+    let failed=false
+    await Promise.all(entries.map(async item=>{
+        let k=item.key.replaceAll('’',"'")
+        let result=common?.[k]
+        if(!Array.isArray(result)){
+            const extra=await dictionary(k[0])
+            result=extra?.[k]
+            if(!extra||!common)failed=true
+        }
+        if(Array.isArray(result)){
+            item.m||=result[0];item.p=result[1]
+        }
+        if(editing>=0&&item.key===db.list[editing].w.toLowerCase())item.p=db.list[editing].p||item.p
+        Object.assign(item,corrections.get(item.line))
+    }))
+    if(token!==generation||!modal.open)return
+    preview.innerHTML='<small>查词结果 · 可直接修改'+(skipped?'，跳过重复 '+skipped+' 个':'')+'</small>'+entries.map(({w,m,p})=>
+        '<div class="result"><strong>'+esc(w)+'</strong><input aria-label="音标" placeholder="暂无音标（可选）" value="'+esc(p)+'"><input aria-label="中文释义" placeholder="未查到，请补充中文释义" value="'+esc(m)+'"></div>').join('')
+    preview.querySelectorAll('.result').forEach((row,i)=>{
+        const it=entries[i]
+        row.oninput=()=>{
+            it.p=row.children[1].value.trim().replace(/^\/|\/$/g,'')
+            it.m=row.children[2].value.trim()
+            corrections.set(it.line,{p:it.p,m:it.m})
+        }
+    })
+    if(failed)$('.error').textContent='部分词库加载失败，可以补充释义，或重新输入后重试。'
+    return {entries,skipped}
+}
+$('form').onsubmit=async e=>{
+    e.preventDefault()
+    const token=generation
+    submitWord.disabled=true;words.readOnly=true
+    const result=await prepare()
+    if(token!==generation)return
+    submitWord.disabled=false;words.readOnly=false
+    if(!result||!modal.open)return
+    const {entries,skipped}=result
+    const missing=entries.findIndex(x=>!x.m)
+    if(missing!==-1){
+        $('.error').textContent='请补充“'+entries[missing].w+'”的中文释义，或检查拼写。'
+        preview.querySelectorAll('.result')[missing].lastElementChild.focus()
+        return
+    }
+    const source=paper.value.trim()||'未分类'
+    if(editing<0&&db.demo)db={list:[]}
+    for(const {w,m,p} of entries){
+        if(editing>=0)Object.assign(db.list[editing],{w,m,p,source})
+        else db.list.push({w,m,p,source,level:0,due:day()})
+    }
+    last=null;save();modal.close();go(editing<0?0:1)
+    toast(editing>=0?'已保存':'已录入 '+entries.length+' 个单词'+(skipped?'，跳过重复 '+skipped+' 个':''))
 }
 document.addEventListener('keydown',e=>{
 if(page||accountBox.open||modal.open||e.repeat||e.ctrlKey||e.metaKey||e.altKey||!due().length)return
