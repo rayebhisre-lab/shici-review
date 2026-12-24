@@ -371,6 +371,11 @@ nav button{white-space:nowrap}
     .checkFoot small,.activity p{font-size:13px}.checkFoot button{font-size:14px}
     .heatFoot{font-size:13px;gap:6px}.legend i{width:12px;height:12px}
 }
+.sound{flex-wrap:wrap;gap:10px}
+.voices{gap:6px}
+.sound button{width:auto;height:36px;padding:0 11px;border-radius:18px;gap:4px;font:500 14px system-ui}
+.voices svg{width:16px;height:16px}
+.voices button[aria-pressed=true]{box-shadow:inset 0 0 0 1px currentColor}
 .sound button[aria-busy]{background:var(--accent);color:#28211a!important;box-shadow:0 0 0 5px #ffffff20}
 </style>
 <header><div class="wrap bar">
@@ -1003,7 +1008,7 @@ const progress=activity()
 let q=due(),x=q[0],done=db.list.filter(a=>a.done===day()).length,total=done+q.length,pct=total?Math.round(done/total*100):0
 main.insertAdjacentHTML('beforeend',`<div class="grid"><section class="stack"><div class="card panel">
 ${x?`<div class="row"><span class="tag">${icon('paper')}${esc(x.source)}</span><button class="star ${x.star?'saved':''}" aria-label="收藏" aria-pressed="${!!x.star}" onclick="star(${db.list.indexOf(x)})">${icon('star')}</button></div>
-<div class="face"><div class="ornament" aria-hidden="true"><span>✦</span><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path transform="rotate(0 16 16)" d="M16 2V16M12 5l4 4 4-4M13 12l3-2 3 2"/><path transform="rotate(60 16 16)" d="M16 2V16M12 5l4 4 4-4M13 12l3-2 3 2"/><path transform="rotate(120 16 16)" d="M16 2V16M12 5l4 4 4-4M13 12l3-2 3 2"/><path transform="rotate(180 16 16)" d="M16 2V16M12 5l4 4 4-4M13 12l3-2 3 2"/><path transform="rotate(240 16 16)" d="M16 2V16M12 5l4 4 4-4M13 12l3-2 3 2"/><path transform="rotate(300 16 16)" d="M16 2V16M12 5l4 4 4-4M13 12l3-2 3 2"/></svg></div><div class="word" lang="en">${esc(x.w)}</div><div class="center sound">${x.p?'/'+esc(x.p)+'/':''}<button aria-label="播放发音" title="有道美式发音 · 无法播放时使用系统英语语音" ${pronunciation?'aria-busy="true"':''} onclick="speak()">${icon('audio')}</button></div>
+<div class="face"><div class="ornament" aria-hidden="true"><span>✦</span><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path transform="rotate(0 16 16)" d="M16 2V16M12 5l4 4 4-4M13 12l3-2 3 2"/><path transform="rotate(60 16 16)" d="M16 2V16M12 5l4 4 4-4M13 12l3-2 3 2"/><path transform="rotate(120 16 16)" d="M16 2V16M12 5l4 4 4-4M13 12l3-2 3 2"/><path transform="rotate(180 16 16)" d="M16 2V16M12 5l4 4 4-4M13 12l3-2 3 2"/><path transform="rotate(240 16 16)" d="M16 2V16M12 5l4 4 4-4M13 12l3-2 3 2"/><path transform="rotate(300 16 16)" d="M16 2V16M12 5l4 4 4-4M13 12l3-2 3 2"/></svg></div><div class="word" lang="en">${esc(x.w)}</div><div class="center sound">${x.p?'/'+esc(x.p)+'/':''}<span class="center voices">${voiceControls()}</span></div>
 ${show?'<div class="meaning">'+esc(x.m)+'</div>':'<button class="reveal" onclick="flip()">'+icon('eye')+'查看释义</button>'}${exampleCard(x)}</div>`:
 '<div class="face"><h1>'+(total||db.list.length?'今日复习已完成':'还没有单词')+'</h1><br><button class="primary" onclick="openAdd()">继续录入单词</button></div>'}</div>
 ${x?`<div class="actions">${['again','good','cut'].map((k,i)=>'<button class="'+k+'" onclick="rate('+i+')" title="'+['本轮再练',intervals[x.level]+' 天后复习','停止复习'][i]+'">'+icon(k)+['不熟','熟','斩'][i]+'<kbd>'+(i+1)+'</kbd></button>').join('')}</div>`:''}</section>
@@ -1014,24 +1019,45 @@ ${x?`<div class="actions">${['again','good','cut'].map((k,i)=>'<button class="'+
 }
 function flip(){show=!show;render()}
 let pronunciation=null
+let accent=localStorage.getItem('shici-accent')==='uk'?'uk':'us'
+let lastRecording=null
+function voiceControls(){
+    const buttons=[['us','美音'],['uk','英音'],['slow','慢读']]
+    return buttons.map(([id,label])=>{
+        const slow=id==='slow'
+        const state=slow?'title="0.8 倍速 · 跟随所选口音"':`aria-pressed="${id===accent}"`
+        const busy=pronunciation?.id===id?'aria-busy="true"':''
+        return `<button data-voice="${id}" ${state} ${busy} onclick="speak('${id}')">${slow?'':icon('audio')}${label}</button>`
+    }).join('')
+}
 function stopPronunciation(){
     const job=pronunciation
     if(!job)return
     pronunciation=null
     clearTimeout(job.timer)
+    job.audio.onplaying=job.audio.onended=job.audio.onerror=null
     job.audio.pause()
     if(job.utterance)window.speechSynthesis.cancel()
     speaking=false
     adjustVolume()
-    $('.sound button')?.removeAttribute('aria-busy')
+    $('.voices [aria-busy]')?.removeAttribute('aria-busy')
 }
-function speak(){
+function speak(id){
     const word=due()[0]?.w
-    if(!word||pronunciation)return
-    const audio=new Audio()
-    const job={audio}
+    if(!word||pronunciation?.id===id)return
+    stopPronunciation()
+    const slow=id==='slow'
+    if(!slow&&id!==accent){
+        accent=id
+        localStorage.setItem('shici-accent',accent)
+        document.querySelectorAll('.voices [aria-pressed]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.voice===accent))
+    }
+    const british=accent==='uk'
+    const url='https://dict.youdao.com/dictvoice?type='+(british?1:2)+'&audio='+encodeURIComponent(word)
+    const audio=lastRecording?.src===url?lastRecording:new Audio()
+    const job={audio,id}
     pronunciation=job
-    $('.sound button')?.setAttribute('aria-busy','true')
+    $(`.voices [data-voice="${id}"]`)?.setAttribute('aria-busy','true')
     function playing(){
         if(pronunciation!==job)return
         clearTimeout(job.timer)
@@ -1041,6 +1067,7 @@ function speak(){
     }
     function finish(){
         if(pronunciation!==job)return
+        if(!job.utterance)lastRecording=audio
         job.utterance=null
         stopPronunciation()
     }
@@ -1054,16 +1081,18 @@ function speak(){
         clearTimeout(job.timer)
         audio.onplaying=audio.onended=audio.onerror=null
         audio.pause()
+        if(lastRecording===audio)lastRecording=null
         audio.removeAttribute('src')
         audio.load()
         if(!window.speechSynthesis||!window.SpeechSynthesisUtterance)return failed()
         const u=new SpeechSynthesisUtterance(word)
         job.utterance=u
-        const rank=v=>(/^en[-_]US/i.test(v.lang)?4:0)+(/natural|enhanced|premium|google/i.test(v.name)?2:0)+(v.localService?1:0)
+        const preferred=british?'en-GB':'en-US'
+        const rank=v=>(v.lang.replace('_','-').toLowerCase()===preferred.toLowerCase()?4:0)+(/natural|enhanced|premium|google/i.test(v.name)?2:0)+(v.localService?1:0)
         const voice=speechSynthesis.getVoices().filter(v=>/^en([-_]|$)/i.test(v.lang)).sort((a,b)=>rank(b)-rank(a))[0]
         if(voice)u.voice=voice
-        u.lang=voice?.lang||'en-US'
-        u.rate=.9
+        u.lang=voice?.lang||preferred
+        u.rate=slow ? .72 : .9
         u.onstart=playing
         u.onend=finish
         u.onerror=failed
@@ -1074,7 +1103,10 @@ function speak(){
     audio.onended=finish
     audio.onerror=fallback
     job.timer=setTimeout(fallback,3000)
-    audio.src='https://dict.youdao.com/dictvoice?type=2&audio='+encodeURIComponent(word)
+    if(audio===lastRecording)audio.currentTime=0
+    else audio.src=url
+    audio.preservesPitch=true
+    audio.defaultPlaybackRate=audio.playbackRate=slow ? .8 : 1
     audio.play().catch(fallback)
 }
 window.addEventListener('pagehide',stopPronunciation)
