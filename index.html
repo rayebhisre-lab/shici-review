@@ -384,15 +384,15 @@ nav button{white-space:nowrap}
 </div></header>
 <main class="wrap"></main>
 <dialog><form><div class="row"><h2>录入单词</h2><button type="button" onclick="modal.close()" aria-label="关闭">✕</button></div>
-<label for="paper">试卷名称 <small>同名只计一张，留空不计</small></label><input id="paper" list="sources" placeholder="例如：期末英语模拟卷（一）" maxlength="80"><datalist id="sources"></datalist>
+<label for="paper">阅读篇名 <small id="readingHint">每篇录入一次，留空自动编号</small></label><input id="paper" list="sources" maxlength="80"><datalist id="sources"></datalist>
 <div id="photoTools">
 <div class="row">
 <button type="button" id="cameraBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h4l2-3h6l2 3h4a1 1 0 0 1 1 1v13H2V7a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg>拍照识别</button>
-<button type="button" id="photoBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="m3 17 5-5 4 4 5-6 4 5"/><circle cx="9" cy="8" r="1"/></svg>上传试卷照片</button>
+<button type="button" id="photoBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="m3 17 5-5 4 4 5-6 4 5"/><circle cx="9" cy="8" r="1"/></svg>上传阅读照片</button>
 </div>
 <input hidden type="file" id="camera" accept="image/*" capture="environment">
 <input hidden type="file" id="photo" accept="image/*">
-<small>请正对试卷拍摄，保持文字清晰。照片在本机识别，勾选的单词会附上试卷原句。</small>
+<small>每次只拍一篇阅读，文字尽量清晰。照片在本机识别，勾选的单词会附上原句。</small>
 </div>
 <label for="words">英文单词或短语</label><textarea id="words" rows="4" placeholder="achieve&#10;take part in&#10;curious"></textarea>
 <small>每行一个，自动查中文释义和音标。也可在英文后加空格填写释义。</small>
@@ -401,7 +401,7 @@ nav button{white-space:nowrap}
 <p id="notice" class="muted"></p><p class="error" role="alert"></p>
 <button id="saveWord" class="primary">保存到单词本</button></form></dialog>
 <dialog id="scan" aria-labelledby="scanTitle">
-<div class="row"><h2 id="scanTitle">试卷识别</h2><button type="button" id="exitScan" aria-label="关闭识别">✕</button></div>
+<div class="row"><h2 id="scanTitle">阅读识别</h2><button type="button" id="exitScan" aria-label="关闭识别">✕</button></div>
 <div class="line scanHead"><canvas id="sheet" width="1" height="1"></canvas>
 <div><strong id="scanStatus" role="status"></strong><progress id="scanProgress" max="1"></progress><p id="scanHint" class="muted"></p></div></div>
 <p id="matchedInfo"></p><section id="choices" hidden>
@@ -459,7 +459,7 @@ const intervals=[1,2,4,7,15,30],key='shici-v1'
 function day(n=0){let d=new Date();d.setDate(d.getDate()+n);return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
 function sample(){
 let list=['resilient|adj. 有韧性的，能迅速恢复的|rɪˈzɪliənt','perspective|n. 观点，视角|pərˈspektɪv','abundant|adj. 丰富的|əˈbʌndənt','maintain|v. 维持，保养|meɪnˈteɪn','acquire|v. 获得','reluctant|adj. 不情愿的','contribute|v. 贡献，促成','significant|adj. 重要的，显著的','adapt|v. 适应','approach|n. 方法','evidence|n. 证据','benefit|n. 益处','essential|adj. 必不可少的','impact|n. 影响','reflect|v. 反映，反思','diverse|adj. 多样的','potential|n. 潜力','specific|adj. 具体的','emerge|v. 出现','expand|v. 扩大','decline|v. 下降','insight|n. 洞察力','obstacle|n. 障碍','efficient|adj. 高效的','sustain|v. 维持','reliable|adj. 可靠的','precise|adj. 精确的','assess|v. 评估']
-return {demo:true,list:list.map((a,i)=>{let [w,m,p]=a.split('|'),n=[1,1,1,1,1,2,2,2,3,3,3,3,4,4,5,5,5,6,7,7][i-8]||0;return {w,m,p,source:'高三英语模拟卷（一）',due:day(n),level:n?1:0,done:i>=8&&i<12?day():''}})}}
+return {demo:true,list:list.map((a,i)=>{let [w,m,p]=a.split('|'),n=[1,1,1,1,1,2,2,2,3,3,3,3,4,4,5,5,5,6,7,7][i-8]||0;return {w,m,p,source:'阅读理解 A 篇',due:day(n),level:n?1:0,done:i>=8&&i<12?day():''}})}}
 let db=JSON.parse(localStorage.getItem(key)||'null')||sample(),page=0,show=false,last=null,timer,today=day()
 const projectUrl='https://fwgjjrqxggasoytrcbxd.supabase.co', publicKey='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZ3Z2pqcnF4Z2dhc295dHJjYnhkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwMjExMTksImV4cCI6MjExMzU5NzExOX0.2ZbA5fETwHmJYXjR1ptxJW89l6zJFiB0qW3wQBVIEnc'
 const accountBox=$('#account'),accountBtn=$('#accountBtn'),authForm=$('#credentials')
@@ -561,7 +561,7 @@ function mergeWords(remote,edits){
             continue
         }
         const current=map.get(x.id)
-        // 只补录试卷时沿用其他设备最新的复习进度。
+        // 只补录阅读来源时沿用其他设备最新的复习进度。
         const merged=current?(onlyStats?combineStats(current,x):combineStats(x,current)):x
         if(current?.translation&&current.sentence===x.sentence&&!x.translation)merged.translation=current.translation
         map.set(x.id,merged)
@@ -797,7 +797,7 @@ function due(){
     return first.map(item=>item.x).concat(retry)
 }
 function statsText(x){
-    return paperNames(x).length+' 张试卷 · 不熟 '+misses(x)+' 次'
+    return paperNames(x).length+' 篇阅读 · 不熟 '+misses(x)+' 次'
 }
 function statsPage(){
     const date=day()
@@ -807,12 +807,12 @@ function statsPage(){
     main.insertAdjacentHTML('beforeend',`<section class="panel ranking">
         <div class="row"><div><h2>重点复习 · ${ranked.length} 词</h2><small>今天剩余 ${count} 个错词待复习</small></div>
         <button class="primary" onclick="go(0)">今日复习</button></div>
-        <p class="muted">按「不同试卷数 × 不熟次数」排序，未填卷名时按 1 张计算优先级。只复习到期词，已斩词不参与。</p>
-        ${ranked.length?'<div class="rankRow rankHeader"><span>单词</span><span>试卷数</span><span>不熟次数</span><span>复习时间</span></div>':''}
+        <p class="muted">按「阅读篇数 × 不熟次数」排序，旧词没有来源时按 1 篇计算优先级。只复习到期词，已斩词不参与。</p>
+        ${ranked.length?'<div class="rankRow rankHeader"><span>单词</span><span>篇数</span><span>不熟次数</span><span>复习时间</span></div>':''}
         ${ranked.map(({x,count,papers})=>`<div class="rankRow"><div><b lang="en">${esc(x.w)}</b><small>${esc(x.m)}</small>
-        ${papers.length?'<details><summary>试卷来源</summary>'+papers.map(name=>'<small>'+esc(name)+'</small>').join('')+'</details>':''}</div>
+        ${papers.length?'<details><summary>阅读来源</summary>'+papers.map(name=>'<small>'+esc(name)+'</small>').join('')+'</details>':''}</div>
         <span>${papers.length}</span><strong>${count}</strong><span>${x.due<=date?(x.retryDay===date?'本轮再练':'今天'):esc(x.due)}</span></div>`).join('')||'<div class="empty">还没有待复习的错词。<br><small>复习时选择「不熟」，单词就会出现在这里。</small></div>'}
-        <p class="muted">同名试卷只计一次。单词本可查看全部单词的统计，包括已斩词。</p>
+        <p class="muted">同名阅读只计一篇。单词本可查看全部单词的统计，包括已斩词。</p>
     </section>`)
 }
 
@@ -970,7 +970,7 @@ if(page===0)review()
 if(page===1)library()
 if(page===3)statsPage()
 if(page===4)activityPage()
-if(page===2)main.insertAdjacentHTML('beforeend',`<section class="panel plan"><h2>未来 7 天待复习</h2>${chart()}<p>按当前到期日统计，复习后会自动更新。错过的单词会保留在今日任务中。</p><h2>艾宾浩斯间隔复习</h2><p>新词录入当天开始复习。已到期的词中，跨卷出现多且常选「不熟」的词优先。每次选「熟」，下次复习依次安排在 1、2、4、7、15、30 天后，之后保持每 30 天一次。</p><p>选「不熟」会重置间隔，放回本轮末尾。只剩一个词时会立即再练一次。</p><p>选「斩」会停止安排复习。可在单词本恢复，恢复后当天重新开始。</p></section>`)
+if(page===2)main.insertAdjacentHTML('beforeend',`<section class="panel plan"><h2>未来 7 天待复习</h2>${chart()}<p>按当前到期日统计，复习后会自动更新。错过的单词会保留在今日任务中。</p><h2>艾宾浩斯间隔复习</h2><p>新词录入当天开始复习。已到期的词中，在多篇阅读中出现且常选「不熟」的词优先。每次选「熟」，下次复习依次安排在 1、2、4、7、15、30 天后，之后保持每 30 天一次。</p><p>选「不熟」会重置间隔，放回本轮末尾。只剩一个词时会立即再练一次。</p><p>选「斩」会停止安排复习。可在单词本恢复，恢复后当天重新开始。</p></section>`)
 main.insertAdjacentHTML('beforeend','<div class="row footer muted"><span>'+(user?'<span id="syncStatus">'+esc($('#state').textContent)+'</span>':db.demo?'当前为示例词库，首次录入后自动替换':'数据保存在当前浏览器中')+'</span>'+(page===0&&last?'<button onclick="undo()">'+icon('undo')+'撤销上一步</button>':'')+'</div>')
 }
 let exampleOpen=false,translationOpen=false
@@ -1177,15 +1177,28 @@ function undo(){
 }
 function star(i){db.list[i].star=!db.list[i].star;save();if(page===1)rows();else render()}
 function restore(i){db.list[i].studyLog=studyLog(db.list[i]);Object.assign(db.list[i],{cut:false,due:day(),done:'',level:0});last=null;save();rows();toast('已恢复到今日复习')}
-function sources(){
+function sourceNames(){
     const names=new Map()
     for(const x of db.list){
         for(const name of [x.source,...(x.otherPapers||[])])names.set(paperId(name),name)
     }
-    return [...names.values()].map(s=>'<option>'+esc(s)+'</option>').join('')
+    return names
+}
+function nextReading(){
+    const names=sourceNames()
+    const date=day()
+    let n=1
+    while(names.has(date+' 第'+n+'篇'))n++
+    return date+' 第'+n+'篇'
+}
+function readingSource(){
+    return paper.value.trim()||defaultReading
+}
+function sources(){
+    return [...sourceNames().values()].map(s=>'<option>'+esc(s)+'</option>').join('')
 }
 function library(){
-main.insertAdjacentHTML('beforeend',`<section class="panel"><div class="filters"><input placeholder="搜索单词或释义" oninput="rows()" id="search"><select id="src" onchange="rows()"><option value="">全部试卷</option>${sources()}</select><select id="status" onchange="rows()"><option>全部单词</option><option>复习中</option><option>已收藏</option><option>已斩</option></select></div><div id="rows"></div></section>`);rows()
+main.insertAdjacentHTML('beforeend',`<section class="panel"><div class="filters"><input placeholder="搜索单词或释义" oninput="rows()" id="search"><select id="src" onchange="rows()"><option value="">全部阅读</option>${sources()}</select><select id="status" onchange="rows()"><option>全部单词</option><option>复习中</option><option>已收藏</option><option>已斩</option></select></div><div id="rows"></div></section>`);rows()
 }
 function rows(){
 let query=$('#search').value.trim().toLowerCase(),src=$('#src').value,state=$('#status').selectedIndex
@@ -1292,16 +1305,16 @@ function wordIndex(forms){
     return index
 }
 function repeatSummary(hits){
-    const source=paper.value.trim()
+    const source=readingSource()
     const fresh=[...hits].filter(x=>!hasPaper(x,source))
     const canRecord=source&&source!=='未分类'
     const names=fresh.map(x=>esc(x.w)).join('、')
     const box=$('#paperSummary')
     box.innerHTML=''
     if(!hits.size)return []
-    if(!canRecord)box.textContent='已收录 '+hits.size+' 词。填写试卷名称即可统计本次出现。'
-    else if(!fresh.length)box.textContent='这 '+hits.size+' 个词已统计过本卷，不会重复计数。'
-    else box.innerHTML='<details><summary>将为 '+fresh.length+' 个已收录词记录本卷，不新增卡片</summary>'+names+'</details>'
+    if(!canRecord)box.textContent='已收录 '+hits.size+' 词。请换一个篇名以记录本次出现。'
+    else if(!fresh.length)box.textContent='这 '+hits.size+' 个词在本篇已统计过，不会重复计数。'
+    else box.innerHTML='<details><summary>将为 '+fresh.length+' 个已收录词记录本篇阅读，不新增卡片</summary>'+names+'</details>'
     return canRecord?fresh:[]
 }
 paper.addEventListener('input',()=>{
@@ -1363,13 +1376,13 @@ function showCandidates(text,forms){
     const index=wordIndex(forms)
     scanHits=[...new Set([...unique.values()].map(item=>index.get(item.original)||index.get(wordKey(item.original,forms))).filter(Boolean))]
     if(scanHits.length){
-        $('#matchedInfo').textContent='另识别出 '+scanHits.length+' 个已收录词。确认并保存后，按卷名统计，不重复建卡。'
+        $('#matchedInfo').textContent='另识别出 '+scanHits.length+' 个已收录词。确认并保存后，按篇名统计，不重复建卡。'
         updateSelection()
     }
     const list=[...unique.keys()].filter(w=>!known.has(w))
     if(!list.length){
         scanStatus.textContent=unique.size?'识别的单词都已收录或待录入':'没有识别到英文单词'
-        scanHint.textContent=scanHits.length?'可以只记录本次试卷。':unique.size?'可以返回后选择下一张试卷。':'请换一张清晰、光线均匀的照片再试。'
+        scanHint.textContent=scanHits.length?'可以只记录本篇阅读。':unique.size?'可以返回后选择下一篇阅读。':'请换一张清晰、光线均匀的照片再试。'
         return
     }
     scanStatus.textContent='找到 '+list.length+' 个可选单词'
@@ -1465,7 +1478,7 @@ for(const id of ['camera','photo']){
     }
 }
 
-let editing=-1,delay,generation=0,draft=null,corrections=new Map()
+let defaultReading='',editing=-1,delay,generation=0,draft=null,corrections=new Map()
 function resetDraft(){
     clearTimeout(delay);generation++;draft=null
     submitWord.disabled=false;words.readOnly=false
@@ -1477,7 +1490,10 @@ function openAdd(i=-1){
     autoBase.checked=i<0
     autoBase.parentElement.hidden=i>=0
     $('#photoTools').hidden=!!x
-    $('form h2').textContent=x?'编辑单词':'录入单词'
+    $('form h2').textContent=x?'编辑单词':'录入本篇生词'
+    defaultReading=x?'未分类':nextReading()
+    paper.placeholder=defaultReading
+    $('#readingHint').textContent=x?'修改这张卡片的来源':'每篇录入一次，留空自动编号'
     paper.value=x?x.source:''
     words.value=x?x.w+'\t'+x.m:''
     $('#sources').innerHTML=db.demo?'':sources()
@@ -1545,7 +1561,7 @@ async function lookup(token){
     const repeats=repeatSummary(hits)
     if(!entries.length&&repeats.length)return {entries,skipped,repeats}
     if(!entries.length&&hits.size){
-        $('.error').textContent=paper.value.trim()?'已收录，无需重复保存。':'已收录，请填写新的试卷名称以更新统计。'
+        $('.error').textContent='本篇没有新增单词。另一篇阅读请使用不同的篇名。'
         return
     }
     if(!entries.length||editing>=0&&entries.length!==1){
@@ -1584,7 +1600,7 @@ async function lookup(token){
     preview.querySelectorAll('.result').forEach((row,i)=>{
         const it=entries[i]
         if(it.sentence){
-            row.insertAdjacentHTML('beforeend','<details class="excerpt"><summary>试卷原句</summary><p lang="en">'+highlighted(it.sentence,it.originalForm)+'</p></details>')
+            row.insertAdjacentHTML('beforeend','<details class="excerpt"><summary>阅读原句</summary><p lang="en">'+highlighted(it.sentence,it.originalForm)+'</p></details>')
         }
         row.oninput=()=>{
             it.p=row.children[1].value.trim().replace(/^\/|\/$/g,'')
@@ -1612,7 +1628,7 @@ $('form').onsubmit=async e=>{
         preview.querySelectorAll('.result')[missing].querySelector('[aria-label="中文释义"]').focus()
         return
     }
-    const source=paper.value.trim()||'未分类'
+    const source=readingSource()
     for(const x of repeats)addPaper(x,source)
     if(editing<0&&db.demo)db={list:[]}
     for(const {w,m,p,sentence,originalForm} of entries){
@@ -1632,7 +1648,7 @@ $('form').onsubmit=async e=>{
     last=null;save(repeats);modal.close();go(editing<0?0:1)
     const message=[]
     if(entries.length)message.push('已录入 '+entries.length+' 个单词')
-    if(repeats.length)message.push('已更新 '+repeats.length+' 个词的试卷统计')
+    if(repeats.length)message.push('已更新 '+repeats.length+' 个词的阅读篇数')
     if(skipped&&!repeats.length)message.push('跳过重复 '+skipped+' 个')
     toast(editing>=0?'已保存':message.join('，'))
 }
