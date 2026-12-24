@@ -819,7 +819,7 @@ function statsPage(){
 const ambience=$('#ambience'),level=$('#level')
 const themes={christmas:'圣诞壁炉',rain:'雨夜书房',sea:'海边日落',snow:'极光木屋'}
 const tracks={rain:'雨声',sea:'海浪',fire:'壁炉',white:'白噪音'}
-let focused=false,context,volumeNode,sourceNode,track='',audioRequest=0,speaking=false
+let focused=false,context,volumeNode,activeSound,track='',audioRequest=0,speaking=false
 const buffers=new Map()
 function toolsBar(){
     const expand=focused?'M9 3v6H3 M15 3v6h6 M3 15h6v6 M21 15h-6v6':'M9 3H3v6 M15 3h6v6 M3 15v6h6 M21 15v6h-6'
@@ -850,22 +850,41 @@ function soundStatus(text){
     if($('.playing'))$('.playing').hidden=!track
     $('#mute').disabled=!track
 }
+// 按原录音的综合响度校准，保留各自的自然起伏。
+const soundGain={rain:.54,sea:.53,fire:1,white:1}
 function adjustVolume(){
     $('#percent').textContent=level.value+'%'
-    if(volumeNode)volumeNode.gain.setTargetAtTime(level.value/100*(speaking ? .08 : 1),context.currentTime,speaking ? .015 : .14)
+    if(volumeNode)volumeNode.gain.setTargetAtTime(level.value/100*(speaking ? .12 : 1),context.currentTime,speaking ? .02 : .24)
 }
 level.value=localStorage.getItem('shici-volume')??'35'
 level.oninput=()=>{localStorage.setItem('shici-volume',level.value);adjustVolume()}
 adjustVolume()
+const fadingSounds=new Set()
+function fadeOut(sound,seconds){
+    if(!sound)return
+    fadingSounds.add(sound)
+    const now=context.currentTime
+    sound.fade.gain.setTargetAtTime(0,now,seconds/5)
+    sound.source.stop(now+seconds)
+}
 function stopAudio(){
     audioRequest++
-    if(sourceNode){
-        volumeNode.gain.setTargetAtTime(0,context.currentTime,.015)
-        sourceNode.stop(context.currentTime+.09)
-        sourceNode=null;volumeNode=null
-    }
+    for(const sound of fadingSounds)fadeOut(sound,.25)
+    fadeOut(activeSound,.25)
+    activeSound=null
     track=''
     soundStatus('声音已关闭')
+}
+// 把开头叠到结尾，循环时从已叠加的片段之后继续。
+function blendLoop(buffer,frames){
+    const end=buffer.length-frames
+    for(let channel=0;channel<buffer.numberOfChannels;channel++){
+        const data=buffer.getChannelData(channel)
+        for(let i=0;i<frames;i++){
+            const angle=i/(frames-1)*Math.PI/2
+            data[end+i]=data[end+i]*Math.cos(angle)+data[i]*Math.sin(angle)
+        }
+    }
 }
 async function loadTrack(id){
     if(buffers.has(id))return buffers.get(id)
@@ -879,31 +898,53 @@ async function loadTrack(id){
         if(!response.ok)throw Error()
         buffer=await context.decodeAudioData(await response.arrayBuffer())
     }
+    if(id!=='white')blendLoop(buffer,Math.round(buffer.sampleRate*1.8))
     buffers.set(id,buffer)
     return buffer
 }
 async function startAudio(id){
-    const previous=track
-    stopAudio()
-    if(id===previous)return
-    const request=audioRequest
-    track=id;soundStatus('正在加载'+tracks[id]+'…')
+    if(id===track)return stopAudio()
+    const request=++audioRequest
+    track=id
+    if(activeSound?.id===id)return soundStatus('正在播放 · '+tracks[id])
+    soundStatus('正在加载'+tracks[id]+'…')
     try{
         context??=new (window.AudioContext||window.webkitAudioContext)()
         await context.resume()
+        if(request!==audioRequest)return
         const buffer=await loadTrack(id)
         if(request!==audioRequest)return
-        sourceNode=context.createBufferSource()
-        sourceNode.buffer=buffer;sourceNode.loop=true
-        volumeNode=context.createGain()
-        volumeNode.gain.value=0
-        sourceNode.connect(volumeNode).connect(context.destination)
-        sourceNode.start()
-        adjustVolume()
+        if(!volumeNode){
+            volumeNode=context.createGain()
+            volumeNode.gain.value=0
+            volumeNode.connect(context.destination)
+            adjustVolume()
+        }
+        const source=context.createBufferSource()
+        source.buffer=buffer
+        source.loop=true
+        source.loopStart=id==='white'?0:1.8
+        const fade=context.createGain()
+        fade.gain.value=0
+        if(id==='white'){
+            const filter=context.createBiquadFilter()
+            filter.type='lowpass'
+            filter.frequency.value=8000
+            filter.Q.value=-3
+            source.connect(filter).connect(fade)
+        }else source.connect(fade)
+        fade.connect(volumeNode)
+        const next={id,source,fade}
+        source.onended=()=>{fadingSounds.delete(next);source.disconnect();fade.disconnect()}
+        source.start()
+        fade.gain.setTargetAtTime(soundGain[id],context.currentTime,.28)
+        fadeOut(activeSound,1.8)
+        activeSound=next
         soundStatus('正在播放 · '+tracks[id])
     }catch{
         if(request!==audioRequest)return
-        stopAudio();soundStatus('播放失败，请检查网络后重试')
+        track=activeSound?.id||''
+        soundStatus(track?'加载失败，继续播放'+tracks[track]:'播放失败，请检查网络后重试')
     }
 }
 $('#tracks').onclick=e=>{if(e.target.value)startAudio(e.target.value)}
