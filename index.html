@@ -377,10 +377,26 @@ nav button{white-space:nowrap}
 .voices svg{width:16px;height:16px}
 .voices button[aria-pressed=true]{box-shadow:inset 0 0 0 1px currentColor}
 .sound button[aria-busy]{background:var(--accent);color:#28211a!important;box-shadow:0 0 0 5px #ffffff20}
+#quickAdd{margin-left:auto;border:1px solid #ffdf9f80;color:#ffdfae;padding:9px 13px;border-radius:12px;white-space:nowrap}
+.bar #add{margin-left:0;white-space:nowrap}
+form.quick :is([for=paper],#paper,[for=words],#words,#words+small),#singleField[hidden]{display:none}
+@media(max-width:980px){
+    .bar{height:auto;flex-wrap:wrap;padding-top:10px;gap:7px}
+    nav{order:3;width:100%;justify-content:space-around;height:46px;gap:3px}
+}
+@media(max-width:460px){
+    .bar #add,#quickAdd{font-size:14px;padding:9px 8px}
+    #add svg{display:none}
+}
+@media(max-width:380px){
+    .bar{gap:5px}.bar #add,#quickAdd,#accountBtn{font-size:13px}
+    .bar #add,#quickAdd{padding:8px 5px}
+    .logo svg{display:none}
+}
 </style>
 <header><div class="wrap bar">
 <div class="logo line"><svg viewBox="0 0 40 40"><path fill="#118368" d="M2 9Q12 8 19 15V36Q12 30 2 30Z"/><path fill="#32b38e" d="M22 15Q29 8 38 9V30Q29 30 22 36Z"/><path fill="#80cf93" d="M20 12Q12 8 14 1Q23 2 20 12"/><path fill="#118368" d="M22 10Q22 2 32 2Q31 9 22 10"/></svg>拾词</div>
-<nav></nav><button class="primary" id="add">＋ 录入单词</button><button id="accountBtn">登录 / 注册</button>
+<nav></nav><button id="quickAdd">单词速记</button><button class="primary" id="add">＋ 阅读录入</button><button id="accountBtn">登录 / 注册</button>
 </div></header>
 <main class="wrap"></main>
 <dialog><form><div class="row"><h2>录入单词</h2><button type="button" onclick="modal.close()" aria-label="关闭">✕</button></div>
@@ -394,6 +410,9 @@ nav button{white-space:nowrap}
 <input hidden type="file" id="photo" accept="image/*">
 <small>每次只拍一篇阅读，文字尽量清晰。照片在本机识别，勾选的单词会附上原句。</small>
 </div>
+<div id="singleField" hidden><label for="singleWord">英文单词</label>
+<input id="singleWord" placeholder="例如 apple" autocapitalize="none" autocomplete="off" spellcheck="false" enterkeyhint="done">
+<small>自动查释义和音标，按回车保存。不计入阅读篇数。</small></div>
 <label for="words">英文单词或短语</label><textarea id="words" rows="4" placeholder="achieve&#10;take part in&#10;curious"></textarea>
 <small>每行一个，自动查中文释义和音标。也可在英文后加空格填写释义。</small>
 <label class="formOption"><input type="checkbox" id="autoBase" checked>自动还原单词原形并去重</label>
@@ -959,9 +978,9 @@ return '<div class="chart">'+nums.map((n,i)=>'<div>'+n+'<i style="height:'+Math.
 function render(){
 let names=['今日复习','单词本','复习计划','高频错词','学习足迹']
 $('nav').innerHTML=names.map((n,i)=>'<button class="'+(page===i?'active':'')+'" onclick="go('+i+')">'+icon(['cards','book','calendar','rank','heat'][i])+n+'</button>').join('')
-$('#add').innerHTML=icon('plus')+'录入单词'
+$('#add').innerHTML=icon('plus')+'阅读录入'
 main.innerHTML='<div class="row heading"><h1>'+names[page]+'</h1><div class="tools"><span class="line muted">'+icon('calendar')+new Date().toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'long'})+'</span>'+toolsBar()+'</div></div>'
-$('#add').disabled=!!user&&!ready
+$('#quickAdd').disabled=$('#add').disabled=!!user&&!ready
 if(user&&!ready){
     main.insertAdjacentHTML('beforeend','<div class="panel empty"><p id="syncStatus">正在读取云端词库…</p><button class="link" onclick="sync()">重新同步</button></div>')
     return
@@ -1478,20 +1497,27 @@ for(const id of ['camera','photo']){
     }
 }
 
-let defaultReading='',editing=-1,delay,generation=0,draft=null,corrections=new Map()
+const singleWord=$('#singleWord')
+let quick=false,defaultReading='',editing=-1,delay,generation=0,draft=null,corrections=new Map()
 function resetDraft(){
     clearTimeout(delay);generation++;draft=null
-    submitWord.disabled=false;words.readOnly=false
+    submitWord.disabled=false;singleWord.readOnly=words.readOnly=false
     preview.replaceChildren();$('#paperSummary').replaceChildren();$('.error').textContent=''
 }
-function openAdd(i=-1){
+function openAdd(i=-1,single=false){
+    quick=single
+    $('form').classList.toggle('quick',quick)
+    $('#singleField').hidden=!quick
+    singleWord.value=''
+    singleWord.disabled=!quick
+    singleWord.required=quick
     resetDraft();corrections.clear();selectedSentences.clear();scannedHits.clear()
     editing=i;let x=db.list[i]
     autoBase.checked=i<0
     autoBase.parentElement.hidden=i>=0
-    $('#photoTools').hidden=!!x
-    $('form h2').textContent=x?'编辑单词':'录入本篇生词'
-    defaultReading=x?'未分类':nextReading()
+    $('#photoTools').hidden=quick||!!x
+    $('form h2').textContent=x?'编辑单词':quick?'单词速记':'录入本篇生词'
+    defaultReading=x||quick?'未分类':nextReading()
     paper.placeholder=defaultReading
     $('#readingHint').textContent=x?'修改这张卡片的来源':'每篇录入一次，留空自动编号'
     paper.value=x?x.source:''
@@ -1499,18 +1525,21 @@ function openAdd(i=-1){
     $('#sources').innerHTML=db.demo?'':sources()
     $('#notice').textContent=db.demo&&!x?'首次保存将替换全部示例词。':''
     modal.showModal()
+    if(quick)singleWord.focus()
     if(x)prepare()
 }
 function edit(i){openAdd(i)}
 $('#add').onclick=()=>openAdd()
+$('#quickAdd').onclick=()=>openAdd(-1,true)
+singleWord.oninput=()=>words.oninput()
 words.oninput=()=>{
     resetDraft()
-    if(words.value.trim()||scannedHits.size)delay=setTimeout(prepare,450)
+    if((quick?singleWord:words).value.trim()||scannedHits.size)delay=setTimeout(prepare,450)
 }
 autoBase.onchange=()=>{
     corrections.clear()
     words.oninput()
-    if(words.value.trim())prepare()
+    if((quick?singleWord:words).value.trim())prepare()
 }
 function prepare(){
     clearTimeout(delay)
@@ -1518,7 +1547,12 @@ function prepare(){
     return draft
 }
 async function lookup(token){
-    const lines=words.value.split(/\r?\n/)
+    const single=singleWord.value.trim()
+    if(quick&&!/^[a-zA-Z][a-zA-Z’'.-]*$/.test(single)){
+        $('.error').textContent='请输入一个英文单词。多个单词请用「阅读录入」。'
+        return
+    }
+    const lines=quick?[single]:words.value.split(/\r?\n/)
     const normalize=autoBase.checked
     if(normalize)preview.textContent='正在查询单词原形…'
     const forms=normalize?await dictionary('forms'):null
@@ -1557,6 +1591,10 @@ async function lookup(token){
         const item={original,w,key,line,m:meaning,p:''}
         batch.set(key,item)
         entries.push(item)
+    }
+    if(quick&&skipped){
+        $('.error').textContent='这个单词或它的原形已在单词本中。'
+        return
     }
     const repeats=repeatSummary(hits)
     if(!entries.length&&repeats.length)return {entries,skipped,repeats}
@@ -1615,10 +1653,10 @@ $('form').onsubmit=async e=>{
     e.preventDefault()
     const token=generation
     if(scan.open)return
-    submitWord.disabled=true;words.readOnly=true
+    submitWord.disabled=true;singleWord.readOnly=words.readOnly=true
     const result=await prepare()
     if(token!==generation)return
-    submitWord.disabled=false;words.readOnly=false
+    submitWord.disabled=false;singleWord.readOnly=words.readOnly=false
     if(!result){draft=null;return}
     if(!modal.open||scan.open)return
     const {entries,skipped,repeats}=result
